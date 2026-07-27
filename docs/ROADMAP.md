@@ -133,6 +133,8 @@ the same user virtual address. `npm run demo:kernel` explains the complete
 transcript, and `npm run determinism:m3` compares three fresh boots byte for
 byte. Clean self-gate evidence is recorded by `npm run gate:m3`; it remains
 bounded builder evidence rather than an independent audit or global proof.
+Source commit `c3338e5e7b348cfd1a2bd6050b796729b2485d36` completed that
+clean `SELF-GATE PASS`.
 
 ## M4 — Capability microkernel
 

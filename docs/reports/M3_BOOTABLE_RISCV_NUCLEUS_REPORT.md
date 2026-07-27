@@ -1,10 +1,10 @@
 # Milestone report: M3 bootable RISC-V nucleus
 
-Status: IMPLEMENTED; clean self-gate pending.
+Status: SELF-GATE PASS.
 
 ## Identity
 
-- Tested source commit: pending the clean M3 self-gate
+- Tested source commit: `c3338e5e7b348cfd1a2bd6050b796729b2485d36`
 - Date and timezone: 2026-07-28, Asia/Makassar
 - Builder: primary development agent
 - Independent audit: not performed
@@ -37,6 +37,23 @@ npm run gate:m3
 
 The final command must begin from the clean source candidate. It records the
 exact commit, tool versions, command outputs, ELF digest, and bounded claims.
+
+## Commands and results
+
+| Command | Result |
+| --- | --- |
+| `npm ci` | PASS |
+| `npm run verify` | PASS: 52 Node/TypeScript checks and 22 Rust checks |
+| `npm run gate:m3:kernel` | PASS: strict lint, 4 negative host checks, and a real QEMU boot |
+| `npm run determinism:m3` | PASS: 3 byte-identical fresh QEMU boots |
+| `npm run demo:kernel` | PASS: complete plain-language UART transcript |
+
+The normalized UART transcript SHA-256 was
+`2fb86c4fea8166c82aaeeba01940a40aa142615a8102319762a8d263330922a0`.
+The 87,992-byte release ELF SHA-256 was
+`f6c9120d663602a41efaf1453f75db7463844f7bae642d338c5ae96e50e45566`.
+Every Cargo invocation used the committed lock file. The gate began clean, and
+the source tree remained unchanged throughout its commands.
 
 ## Implemented boundary
 
@@ -75,3 +92,13 @@ as semantic actor inputs. No ADR is required.
 M4 introduces capability-controlled frames, address spaces, tasks, and
 endpoints; deterministic scheduling; synchronous IPC; explicit authority
 denial; attenuation; transfer; deletion; and bounded revocation.
+
+## Verdict
+
+`SELF-GATE PASS`. The exact clean source candidate meets the declared M3 exit
+contract: it boots a freestanding ELF without firmware, enters two isolated
+U-mode tasks, receives hardware faults for forbidden kernel reads and writes,
+preserves distinct physical state behind equal user virtual addresses,
+replays the UART transcript byte-identically, and shuts QEMU down through an
+explicit pass result. This is builder evidence, not an independent audit or
+global proof.

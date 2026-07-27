@@ -140,7 +140,8 @@ imports, and a fixed trusted policy.
 
 M3 now boots without firmware, enters two U-mode tasks, rejects kernel reads
 and writes through hardware page faults, and produces a deterministic UART
-transcript. Its clean candidate and machine result are recorded by
-`npm run gate:m3`. The next implementation milestone is M4: capability
-objects, synchronous IPC, deterministic scheduling, explicit authority
-denial, and bounded revocation.
+transcript. Source commit
+`c3338e5e7b348cfd1a2bd6050b796729b2485d36` completed its clean builder
+self-gate; the exact machine result is recorded by `npm run gate:m3`. The next
+implementation milestone is M4: capability objects, synchronous IPC,
+deterministic scheduling, explicit authority denial, and bounded revocation.

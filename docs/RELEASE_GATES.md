@@ -203,6 +203,12 @@ M3 is bounded hardware-isolation evidence for the declared QEMU/toolchain
 combination. It is not an independent audit, a physical-board portability
 claim, or the M4 capability microkernel.
 
+Candidate history:
+
+- Source commit `c3338e5e7b348cfd1a2bd6050b796729b2485d36`
+  completed a clean `SELF-GATE PASS`. The exact machine-readable result and
+  report update are preserved separately from the source commit.
+
 ## M4 — Capability microkernel
 
 Entry: boot nucleus gate passes.

@@ -1,8 +1,86 @@
 {
   "schemaVersion": 1,
   "gate": "M3-BOOTABLE-RISCV-NUCLEUS",
-  "status": "NOT RUN",
+  "status": "SELF-GATE PASS",
   "independentAudit": false,
-  "commit": null,
-  "note": "This placeholder is replaced only by npm run gate:m3 from the clean M3 source candidate."
+  "commit": "c3338e5e7b348cfd1a2bd6050b796729b2485d36",
+  "cleanAtStart": true,
+  "sourceRemainedUnchanged": true,
+  "dirtyOverrideUsed": false,
+  "tools": {
+    "node": "v24.14.1",
+    "npm": "11.11.0",
+    "rustc": "rustc 1.96.0 (ac68faa20 2026-05-25)",
+    "qemu": "QEMU emulator version 11.0.2"
+  },
+  "artifact": {
+    "path": "target/riscv64gc-unknown-none-elf/release/world-kernel",
+    "bytes": 87992,
+    "sha256": "f6c9120d663602a41efaf1453f75db7463844f7bae642d338c5ae96e50e45566"
+  },
+  "commands": [
+    {
+      "name": "npm-ci",
+      "command": "npm ci",
+      "exitCode": 0,
+      "durationMs": 1406,
+      "stdoutSha256": "fda7015aa06aa89b5b99a77dd3c5559612d13fc848912cfcc200038ad34f597f",
+      "stdout": "\nadded 3 packages, and audited 4 packages in 1s\n\nfound 0 vulnerabilities\n",
+      "stderr": ""
+    },
+    {
+      "name": "verify",
+      "command": "npm run verify",
+      "exitCode": 0,
+      "durationMs": 15718,
+      "stdoutSha256": "78d930a512eea35994f9ea22229328d662f63a17d2f9f215275a9c4b0b701eda",
+      "stdout": "\n> reversible-world-machine@0.0.0 verify\n> npm run verify:model && npm run verify:rust\n\n\n> reversible-world-machine@0.0.0 verify:model\n> npm run check && npm test\n\n\n> reversible-world-machine@0.0.0 check\n> tsc --noEmit\n\n\n> reversible-world-machine@0.0.0 test\n> node --test --experimental-strip-types tests/*.test.ts\n\n✔ bounded exploration finds both claim winners and rejects the stale branch (402.024458ms)\n✔ canonical hashing rejects values outside the complete JSON domain (118.048209ms)\n✔ public commands reject non-JSON payloads without changing state (116.879875ms)\n✔ recovery ignores a higher valid-looking head with a non-JSON root (19.127917ms)\n✔ reference semantic IDs match the shared Rust conformance fixture (16.931167ms)\n✔ reference claim race matches the shared Rust conformance fixture (579.050208ms)\n✔ reference fork-after-claim authorization matches the Rust fixture (302.819209ms)\n✔ M0 demo proves fork equivalence and unique materialization (562.777625ms)\n✔ M0 final state preserves all structural invariants (323.191041ms)\n✔ unified SystemHead publication refines claim_effect at every crash point (1079.178959ms)\n✔ split publication creates the forbidden third state (90.634625ms)\n✔ recovery ignores a higher-generation torn head (169.116541ms)\n✔ recovery ignores a valid-looking head whose root content is corrupt (84.32175ms)\n✔ DispatchStarted publication also refines at every crash point (268.034417ms)\n✔ the complete M3 boot transcript is accepted (1.210459ms)\n✔ a transcript missing the denied kernel write is rejected (4.211958ms)\n✔ a visible FAIL cannot be hidden behind a later PASS (2.09675ms)\n✔ a non-zero emulator exit is rejected (11.713ms)\n✔ M1 portable fixture is the current TypeScript projection (712.7575ms)\n✔ every curated V0A architecture mutant is killed (1696.493084ms)\n✔ counter evaluator ignores an inherited message discriminant (41.5605ms)\n✔ public command dispatch ignores an inherited command discriminant (221.25475ms)\n✔ public commands require every operand to be an own data property (47.67775ms)\n✔ record identifiers cannot alias Object.prototype properties (7.294458ms)\n✔ create_actor ignores an inherited sendTargets iterator (29.672709ms)\n✔ counter evaluator ignores an inherited rights includes method (99.131417ms)\n✔ command ingress rejects Proxy descriptors before semantic reads (9.097791ms)\n✔ actor evaluation rejects a Proxy TurnContext before descriptor traps (16.023542ms)\n✔ an observation can be delivered without advancing the external frontier (174.791042ms)\n✔ equivalent forks have equal execution hashes and distinct histories (86.95575ms)\n✔ only one compatible branch claims the next frontier position (87.110875ms)\n✔ a deterministic actor fault consumes the message without partial state (19.427167ms)\n✔ effect outcome cannot be recorded before durable dispatch semantics begin (83.454334ms)\n✔ unknown commands cannot inject a caller-selected actor fault (4.775459ms)\n✔ a caller cannot override the durable actor fuel policy (25.325208ms)\n✔ forked worlds do not share mutable actor containers (55.982834ms)\n✔ a fork cannot dispatch or resolve another world's reserved claim (236.288666ms)\n✔ one claim cannot have contradictory terminal outcomes (96.053584ms)\n✔ create_actor rejects duplicate send-target identifiers (6.372584ms)\n✔ exhausted semantic counters reject without evaluation or mutation (94.675708ms)\n✔ recovery ignores a content-hash-correct root with no SystemState schema (71.321875ms)\n✔ array-backed map fields fail invariants and cannot win recovery (100.553041ms)\n✔ publication rejects logical states whose shape is valid but invariants fail (44.520625ms)\n✔ recovery ignores malformed and non-finite heads without throwing (120.044167ms)\n✔ publication rejects generation exhaustion before creating storage steps (24.999292ms)\n✔ duplicate reference arrays and self-referential state lineage are invalid roots (101.085875ms)\n✔ browser WASM executes the five-stage portable scenario (1240.644416ms)\n✔ browser WASM rejects an invalid stage and is replay-stable (290.576708ms)\n✔ browser WASM exposes the shared deterministic claim fingerprint (303.255667ms)\n✔ browser WASM exposes the trusted fuel fault without an effect (306.359333ms)\n✔ browser WASM runs the nested sandbox success and denial matrix (303.523542ms)\n✔ browser WASM accepts actual user module bytes through its upload buffer (319.780667ms)\nℹ tests 52\nℹ suites 0\nℹ pass 52\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 5129.312375\n\n> reversible-world-machine@0.0.0 verify:rust\n> cargo test --locked --workspace && cargo check --locked -p world-core --target wasm32-wasip1 && cargo check --locked -p world-sandbox --target wasm32-unknown-unknown && cargo build --locked -p world-wasm --target wasm32-unknown-unknown --release\n\n\nrunning 9 tests\ntest tests::sha256_prefix_uses_canonical_json_bytes ... ok\ntest tests::conformance_semantic_ids_match_the_reference_fixture ... ok\ntest tests::missing_effect_capability_faults_without_an_intent ... ok\ntest tests::conformance_claim_race_matches_the_shared_fixture ... ok\ntest tests::only_one_fork_can_claim_a_frontier_position ... ok\ntest tests::forked_mutation_does_not_change_its_sibling ... ok\ntest tests::conformance_fork_after_claim_keeps_dispatch_authority_with_owner ... ok\ntest tests::conformance_trusted_fuel_fault_matches_the_reference_fixture ... ok\ntest tests::conformance_guided_actor_scenario_matches_the_reference_fixture ... ok\n\ntest result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 7 tests\ntest tests::context_serialization_includes_trusted_fuel_and_zero_reserved_bytes ... ok\ntest tests::oversized_and_malformed_modules_never_start ... ok\ntest tests::an_unavailable_import_is_rejected_before_execution ... ok\ntest tests::an_endless_actor_stops_at_the_trusted_fuel_limit ... ok\ntest tests::equivalent_forks_receive_the_same_sandbox_receipt ... ok\ntest tests::counter_actor_commits_and_replays_byte_identically ... ok\ntest tests::effect_requires_an_explicit_capability ... ok\n\ntest result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 6 tests\ntest tests::invalid_stage_is_rejected_without_a_partial_snapshot ... ok\ntest tests::sandbox_numeric_exports_reject_unknown_inputs ... ok\ntest tests::fuel_probe_reports_a_state_preserving_fault ... ok\ntest tests::claim_fingerprint_is_stable ... ok\ntest tests::stages_expose_the_complete_monotonic_story ... ok\ntest tests::sandbox_samples_cover_success_and_each_visible_denial ... ok\n\ntest result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
+      "stderr": "    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s\n     Running unittests src/lib.rs (target/debug/deps/world_core-80e50d9f9fce66a4)\n     Running unittests src/main.rs (target/debug/deps/world_demo-a3d77e626ef74e3a)\n     Running unittests src/lib.rs (target/debug/deps/world_sandbox-b2ba043ad6b10373)\n     Running unittests src/main.rs (target/debug/deps/world_sandbox_demo-9178d78ebe9b5ebc)\n     Running unittests src/lib.rs (target/debug/deps/world_wasm-0a923bf569d5f32a)\n   Doc-tests world_core\n   Doc-tests world_sandbox\n   Doc-tests world_wasm\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s\n    Finished `release` profile [optimized] target(s) in 0.04s\n"
+    },
+    {
+      "name": "kernel",
+      "command": "npm run gate:m3:kernel",
+      "exitCode": 0,
+      "durationMs": 2147,
+      "stdoutSha256": "dde1cc3ec6a86c353bfdd59b8ee396c517337a1592bfa2987bbff9f54e7a2763",
+      "stdout": "\n> reversible-world-machine@0.0.0 gate:m3:kernel\n> cargo fmt --all -- --check && cargo clippy --locked -p world-kernel --target riscv64gc-unknown-none-elf -- -D warnings && node --test --experimental-strip-types tests/kernel-transcript.test.ts && node --experimental-strip-types gate/m3-kernel.ts\n\n✔ the complete M3 boot transcript is accepted (2.581917ms)\n✔ a transcript missing the denied kernel write is rejected (5.015041ms)\n✔ a visible FAIL cannot be hidden behind a later PASS (1.101875ms)\n✔ a non-zero emulator exit is rejected (0.99225ms)\nℹ tests 4\nℹ suites 0\nℹ pass 4\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 322.350875\n\r\nReversible World Machine — M3 boot nucleus\r\n==========================================\r\n[boot] QEMU virt hart 0 entered machine mode\r\n[trap] machine trap vector installed\r\n[memory] deterministic 4 KiB physical frame allocator ready\r\n[paging] two private Sv39 address spaces created\r\n[user] task A entered U-mode and wrote private value 1\r\n[isolation] task B kernel read denied by a load page fault\r\n[isolation] task B kernel write denied by a store page fault\r\n[user] task B resumed and wrote private value 2\r\n[isolation] same user VA maps distinct physical frames: PASS\r\n[shutdown] controlled QEMU finisher\r\nRWM-M3 PASS\r\nM3 kernel smoke test\n--------------------\nELF artifact bytes: 87992\nEmulator: QEMU emulator version 11.0.2\nBoot protocol: direct ELF loader, no firmware or OpenSBI\nPrivilege transition: machine mode -> user mode\nPrivate user address spaces: 2\nExpected load page faults: 1\nExpected store page faults: 1\nControlled shutdown: PASS\nResult: PASS\n",
+      "stderr": "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.22s\n    Finished `release` profile [optimized] target(s) in 0.21s\n"
+    },
+    {
+      "name": "determinism",
+      "command": "npm run determinism:m3",
+      "exitCode": 0,
+      "durationMs": 1346,
+      "stdoutSha256": "9b93620c7f33f28eeaa190e59a401dc4033adf587927ce941662bf6022e746dd",
+      "stdout": "\n> reversible-world-machine@0.0.0 determinism:m3\n> node --experimental-strip-types gate/determinism-m3.ts\n\nM3 deterministic QEMU boot\n--------------------------\nFresh virtual machines: 3\nUser tasks per machine: 2\nDenied kernel accesses per machine: 2\nTranscript SHA-256: 2fb86c4fea8166c82aaeeba01940a40aa142615a8102319762a8d263330922a0\nUART transcripts: byte-identical\nResult: PASS\n",
+      "stderr": "    Finished `release` profile [optimized] target(s) in 0.05s\n"
+    },
+    {
+      "name": "demo",
+      "command": "npm run demo:kernel",
+      "exitCode": 0,
+      "durationMs": 1431,
+      "stdoutSha256": "d324c716ea12e251b780b7359179c46165ddb9e65ed3881d5f323b2e1ea29d2c",
+      "stdout": "\n> reversible-world-machine@0.0.0 demo:kernel\n> node --experimental-strip-types demo/kernel.ts\n\nBuilding the M3 RISC-V kernel...\nBooting one virtual machine. Its UART output follows:\n\r\nReversible World Machine — M3 boot nucleus\r\n==========================================\r\n[boot] QEMU virt hart 0 entered machine mode\r\n[trap] machine trap vector installed\r\n[memory] deterministic 4 KiB physical frame allocator ready\r\n[paging] two private Sv39 address spaces created\r\n[user] task A entered U-mode and wrote private value 1\r\n[isolation] task B kernel read denied by a load page fault\r\n[isolation] task B kernel write denied by a store page fault\r\n[user] task B resumed and wrote private value 2\r\n[isolation] same user VA maps distinct physical frames: PASS\r\n[shutdown] controlled QEMU finisher\r\nRWM-M3 PASS\r\n\nDemo check: PASS — QEMU reached user mode, enforced isolation, and shut down.\n",
+      "stderr": "    Finished `release` profile [optimized] target(s) in 0.06s\n"
+    }
+  ],
+  "claims": {
+    "directElfBootWithoutFirmware": true,
+    "uartAndMachineTrapPath": true,
+    "deterministicPhysicalFrameAllocation": true,
+    "twoPrivateSv39AddressSpaces": true,
+    "userModeExecution": true,
+    "kernelReadAndWriteDeniedByPageFaults": true,
+    "deterministicBootTranscript": true,
+    "controlledShutdown": true,
+    "globalProofClaimed": false
+  },
+  "limitations": [
+    "M3 is a single-core machine-mode nucleus, not yet the M4 capability microkernel.",
+    "The two fixed user programs run sequentially; there is no timer-driven scheduler or IPC yet.",
+    "The frame allocator is monotonic, address layouts are fixed, and page frames are not reclaimed.",
+    "UART and controlled shutdown use the QEMU virt memory map; physical-board portability is not claimed.",
+    "The gate is bounded builder evidence on one declared toolchain and is not an independent audit or global proof."
+  ]
 }
