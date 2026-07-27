@@ -200,8 +200,9 @@ test("duplicate reference arrays and self-referential state lineage are invalid 
   const basicBefore = basicWorld();
   const duplicateHistory = structuredClone(basicBefore);
   const history = duplicateHistory.worlds.W?.history;
-  assert.ok(history?.[0]);
-  history.push(history[0]);
+  const latestHistoryId = history?.[history.length - 1];
+  assert.ok(latestHistoryId);
+  history.push(latestHistoryId);
 
   const duplicateCapability = structuredClone(basicBefore);
   const capabilityIds =
