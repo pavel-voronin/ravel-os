@@ -1,4 +1,4 @@
-import { canonicalize, hashValue } from "./canonical-hash.ts";
+import { hashValue } from "./canonical-hash.ts";
 import { apply, type Rejected } from "./apply.ts";
 import type { Command } from "./commands.ts";
 import { assertSystemInvariants } from "./invariants.ts";
@@ -16,6 +16,12 @@ export interface Exploration {
     command: Command;
     rejection: Rejected;
   }[];
+  readonly stats: {
+    readonly exploredTransitions: number;
+    readonly rejectedTransitions: number;
+    readonly deduplicatedStates: number;
+    readonly invariantViolations: number;
+  };
 }
 
 export function explore(
@@ -28,12 +34,15 @@ export function explore(
   const rejections: Exploration["rejections"][number][] = [];
   const queue: ExploredState[] = [...visited];
   const seen = new Set([hashValue(initial)]);
+  let exploredTransitions = 0;
+  let deduplicatedStates = 0;
 
   while (queue.length > 0) {
     const current = queue.shift();
     if (!current) break;
     if (current.trace.length >= maxDepth) continue;
     for (const command of commandsFor(current.state, current.trace)) {
+      exploredTransitions += 1;
       const result = apply(current.state, command);
       if (result.kind === "Rejected") {
         rejections.push({
@@ -44,8 +53,11 @@ export function explore(
         continue;
       }
       assertSystemInvariants(result.state);
-      const key = hashValue(canonicalize(result.state));
-      if (seen.has(key)) continue;
+      const key = hashValue(result.state);
+      if (seen.has(key)) {
+        deduplicatedStates += 1;
+        continue;
+      }
       seen.add(key);
       const next: ExploredState = {
         state: result.state,
@@ -56,5 +68,14 @@ export function explore(
     }
   }
 
-  return { visited, rejections };
+  return {
+    visited,
+    rejections,
+    stats: {
+      exploredTransitions,
+      rejectedTransitions: rejections.length,
+      deduplicatedStates,
+      invariantViolations: 0,
+    },
+  };
 }

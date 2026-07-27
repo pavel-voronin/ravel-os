@@ -6,7 +6,11 @@
   "scripts": {
     "check": "tsc --noEmit",
     "demo": "node --experimental-strip-types demo/cli.ts",
+    "demo:v0a": "npm run demo",
+    "determinism:v0a": "node --experimental-strip-types gate/determinism-v0a.ts",
     "demo:rust": "cargo run -q -p world-demo",
+    "explore:v0a": "node --experimental-strip-types gate/explore-v0a.ts",
+    "refinement:v0a": "node --experimental-strip-types gate/refinement-v0a.ts",
     "test": "node --test --experimental-strip-types tests/*.test.ts",
     "verify:model": "npm run check && npm test",
     "verify:rust": "cargo test --workspace && cargo check -p world-core --target wasm32-wasip1",
