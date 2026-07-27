@@ -162,6 +162,8 @@ copies the sender's raw handle is denied. The four cooperative activations and
 complete transcript are deterministic. `npm run gate:m4` records the clean
 bounded builder result; the limitations in `docs/CAPABILITY_KERNEL.md` remain
 part of the contract.
+Source commit `e171c2499d48d6cf545c12cf450bf4301fc0894d` completed that
+clean `SELF-GATE PASS`.
 
 ## M5 — World runtime on the kernel
 

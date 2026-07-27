@@ -1,10 +1,10 @@
 # Milestone report: M4 capability microkernel
 
-Status: IMPLEMENTED; clean self-gate pending.
+Status: SELF-GATE PASS.
 
 ## Identity
 
-- Tested source commit: pending the clean M4 self-gate
+- Tested source commit: `e171c2499d48d6cf545c12cf450bf4301fc0894d`
 - Date and timezone: 2026-07-28, Asia/Makassar
 - Builder: primary development agent
 - Independent audit: not performed
@@ -39,6 +39,23 @@ npm run gate:m4
 
 The final command must begin from the clean source candidate. It records exact
 tool versions, commit, command outputs, release ELF digest, and bounded claims.
+
+## Commands and results
+
+| Command | Result |
+| --- | --- |
+| `npm ci` | PASS |
+| `npm run verify` | PASS: 53 Node/TypeScript checks and 28 Rust checks |
+| `npm run gate:m4:kernel` | PASS: strict lint, 6 capability tests, 5 host checks, and QEMU |
+| `npm run determinism:m4` | PASS: 3 byte-identical fresh QEMU boots |
+| `npm run demo:kernel` | PASS: complete cumulative M4 transcript |
+
+The normalized UART transcript SHA-256 was
+`80472fbcda030943b8d890ee45dadae9834291283cbdc133bfa4a1e2a591aba3`.
+The 110,008-byte release ELF SHA-256 was
+`cf0185d552bef00fdae73dde30f0429c689b1b52fecb4134e71231dcaff68357`.
+Every Cargo invocation used the committed lock file. The gate began clean, and
+the source tree remained unchanged throughout its commands.
 
 ## Implemented boundary
 
@@ -81,3 +98,13 @@ M5 moves the portable world runtime into user space above kernel IPC:
 mailboxes, deterministic actor scheduling, atomic turns, supervisor faults,
 in-memory immutable versions, causal provenance, fork, and the original M0
 frontier scenario.
+
+## Verdict
+
+`SELF-GATE PASS`. The exact clean source candidate preserves M3 memory
+isolation and meets the declared M4 exit contract: task-local typed
+capabilities authorize one synchronous endpoint message, an otherwise
+identical U-mode task passing the same raw handle is denied, derivation cannot
+amplify rights, deletion invalidates stale handles, bounded revocation is
+atomic, and the cooperative schedule replays byte-identically. This is builder
+evidence, not an independent audit or global proof.

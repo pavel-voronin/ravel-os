@@ -158,8 +158,9 @@ transcript. Source commit
 self-gate; the exact machine result is recorded by `npm run gate:m3`. The next
 implementation milestone, M4, now adds task-local typed capabilities,
 synchronous endpoint IPC, deterministic cooperative scheduling, explicit
-copied-handle denial, and bounded revocation. Its clean source candidate and
-machine result are recorded by `npm run gate:m4`.
+copied-handle denial, and bounded revocation. Source commit
+`e171c2499d48d6cf545c12cf450bf4301fc0894d` completed its clean builder
+self-gate; the exact machine result is recorded by `npm run gate:m4`.
 
 The next implementation milestone is M5: run the portable world runtime in
 user space above kernel IPC, including mailboxes, atomic actor turns,

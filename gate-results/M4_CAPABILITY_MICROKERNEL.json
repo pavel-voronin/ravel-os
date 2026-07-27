@@ -1,8 +1,87 @@
 {
   "schemaVersion": 1,
   "gate": "M4-CAPABILITY-MICROKERNEL",
-  "status": "NOT RUN",
+  "status": "SELF-GATE PASS",
   "independentAudit": false,
-  "commit": null,
-  "note": "This placeholder is replaced only by npm run gate:m4 from the clean M4 source candidate."
+  "commit": "e171c2499d48d6cf545c12cf450bf4301fc0894d",
+  "cleanAtStart": true,
+  "sourceRemainedUnchanged": true,
+  "dirtyOverrideUsed": false,
+  "tools": {
+    "node": "v24.14.1",
+    "npm": "11.11.0",
+    "rustc": "rustc 1.96.0 (ac68faa20 2026-05-25)",
+    "qemu": "QEMU emulator version 11.0.2"
+  },
+  "artifact": {
+    "path": "target/riscv64gc-unknown-none-elf/release/world-kernel",
+    "bytes": 110008,
+    "sha256": "cf0185d552bef00fdae73dde30f0429c689b1b52fecb4134e71231dcaff68357"
+  },
+  "commands": [
+    {
+      "name": "npm-ci",
+      "command": "npm ci",
+      "exitCode": 0,
+      "durationMs": 662,
+      "stdoutSha256": "65388b8e82a2c5cbe20c36af094ef42cbc82634a23b7d6cff41367c4ad0e0113",
+      "stdout": "\nadded 3 packages, and audited 4 packages in 608ms\n\nfound 0 vulnerabilities\n",
+      "stderr": ""
+    },
+    {
+      "name": "verify",
+      "command": "npm run verify",
+      "exitCode": 0,
+      "durationMs": 3084,
+      "stdoutSha256": "21c7d5c69213df1a65f702fcb7f4db6de5e857f3415443e4b6ff9054115d2214",
+      "stdout": "\n> reversible-world-machine@0.0.0 verify\n> npm run verify:model && npm run verify:rust\n\n\n> reversible-world-machine@0.0.0 verify:model\n> npm run check && npm test\n\n\n> reversible-world-machine@0.0.0 check\n> tsc --noEmit\n\n\n> reversible-world-machine@0.0.0 test\n> node --test --experimental-strip-types tests/*.test.ts\n\n✔ bounded exploration finds both claim winners and rejects the stale branch (96.308375ms)\n✔ canonical hashing rejects values outside the complete JSON domain (3.093708ms)\n✔ public commands reject non-JSON payloads without changing state (21.665667ms)\n✔ recovery ignores a higher valid-looking head with a non-JSON root (32.859417ms)\n✔ reference semantic IDs match the shared Rust conformance fixture (11.095583ms)\n✔ reference claim race matches the shared Rust conformance fixture (97.194541ms)\n✔ reference fork-after-claim authorization matches the Rust fixture (34.63175ms)\n✔ M0 demo proves fork equivalence and unique materialization (58.567792ms)\n✔ M0 final state preserves all structural invariants (44.707792ms)\n✔ unified SystemHead publication refines claim_effect at every crash point (96.09525ms)\n✔ split publication creates the forbidden third state (22.131083ms)\n✔ recovery ignores a higher-generation torn head (18.098917ms)\n✔ recovery ignores a valid-looking head whose root content is corrupt (18.501417ms)\n✔ DispatchStarted publication also refines at every crash point (58.961958ms)\n✔ the complete current boot transcript is accepted (0.4415ms)\n✔ a transcript missing the denied kernel write is rejected (0.832ms)\n✔ a transcript missing the copied-handle denial is rejected (0.222917ms)\n✔ a visible FAIL cannot be hidden behind a later PASS (0.193791ms)\n✔ a non-zero emulator exit is rejected (0.099166ms)\n✔ M1 portable fixture is the current TypeScript projection (65.288709ms)\n✔ every curated V0A architecture mutant is killed (234.161334ms)\n✔ counter evaluator ignores an inherited message discriminant (22.045416ms)\n✔ public command dispatch ignores an inherited command discriminant (5.038167ms)\n✔ public commands require every operand to be an own data property (6.94175ms)\n✔ record identifiers cannot alias Object.prototype properties (0.913333ms)\n✔ create_actor ignores an inherited sendTargets iterator (2.777542ms)\n✔ counter evaluator ignores an inherited rights includes method (3.984458ms)\n✔ command ingress rejects Proxy descriptors before semantic reads (4.76125ms)\n✔ actor evaluation rejects a Proxy TurnContext before descriptor traps (4.535958ms)\n✔ an observation can be delivered without advancing the external frontier (11.821583ms)\n✔ equivalent forks have equal execution hashes and distinct histories (17.929542ms)\n✔ only one compatible branch claims the next frontier position (15.5015ms)\n✔ a deterministic actor fault consumes the message without partial state (6.967292ms)\n✔ effect outcome cannot be recorded before durable dispatch semantics begin (17.660875ms)\n✔ unknown commands cannot inject a caller-selected actor fault (0.966833ms)\n✔ a caller cannot override the durable actor fuel policy (8.003167ms)\n✔ forked worlds do not share mutable actor containers (8.995667ms)\n✔ a fork cannot dispatch or resolve another world's reserved claim (36.102125ms)\n✔ one claim cannot have contradictory terminal outcomes (18.290666ms)\n✔ create_actor rejects duplicate send-target identifiers (1.22625ms)\n✔ exhausted semantic counters reject without evaluation or mutation (14.938209ms)\n✔ recovery ignores a content-hash-correct root with no SystemState schema (10.820334ms)\n✔ array-backed map fields fail invariants and cannot win recovery (15.765375ms)\n✔ publication rejects logical states whose shape is valid but invariants fail (4.89475ms)\n✔ recovery ignores malformed and non-finite heads without throwing (14.965458ms)\n✔ publication rejects generation exhaustion before creating storage steps (5.290042ms)\n✔ duplicate reference arrays and self-referential state lineage are invalid roots (21.478042ms)\n✔ browser WASM executes the five-stage portable scenario (349.598166ms)\n✔ browser WASM rejects an invalid stage and is replay-stable (45.233584ms)\n✔ browser WASM exposes the shared deterministic claim fingerprint (45.3055ms)\n✔ browser WASM exposes the trusted fuel fault without an effect (43.331208ms)\n✔ browser WASM runs the nested sandbox success and denial matrix (49.715333ms)\n✔ browser WASM accepts actual user module bytes through its upload buffer (46.843667ms)\nℹ tests 53\nℹ suites 0\nℹ pass 53\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 868.700833\n\n> reversible-world-machine@0.0.0 verify:rust\n> cargo test --locked --workspace && cargo check --locked -p world-core --target wasm32-wasip1 && cargo check --locked -p world-sandbox --target wasm32-unknown-unknown && cargo build --locked -p world-wasm --target wasm32-unknown-unknown --release\n\n\nrunning 9 tests\ntest tests::sha256_prefix_uses_canonical_json_bytes ... ok\ntest tests::conformance_semantic_ids_match_the_reference_fixture ... ok\ntest tests::missing_effect_capability_faults_without_an_intent ... ok\ntest tests::forked_mutation_does_not_change_its_sibling ... ok\ntest tests::only_one_fork_can_claim_a_frontier_position ... ok\ntest tests::conformance_claim_race_matches_the_shared_fixture ... ok\ntest tests::conformance_fork_after_claim_keeps_dispatch_authority_with_owner ... ok\ntest tests::conformance_trusted_fuel_fault_matches_the_reference_fixture ... ok\ntest tests::conformance_guided_actor_scenario_matches_the_reference_fixture ... ok\n\ntest result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 6 tests\ntest tests::attenuation_can_only_remove_rights ... ok\ntest tests::bounded_revocation_is_atomic_and_removes_all_descendants ... ok\ntest tests::deletion_invalidates_stale_handles_even_after_slot_reuse ... ok\ntest tests::transfer_preserves_the_object_and_cannot_amplify_rights ... ok\ntest tests::handles_are_task_local_and_cannot_be_copied_as_integers ... ok\ntest tests::object_kinds_reject_incompatible_rights_and_authorization ... ok\n\ntest result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 7 tests\ntest tests::context_serialization_includes_trusted_fuel_and_zero_reserved_bytes ... ok\ntest tests::oversized_and_malformed_modules_never_start ... ok\ntest tests::an_unavailable_import_is_rejected_before_execution ... ok\ntest tests::an_endless_actor_stops_at_the_trusted_fuel_limit ... ok\ntest tests::effect_requires_an_explicit_capability ... ok\ntest tests::counter_actor_commits_and_replays_byte_identically ... ok\ntest tests::equivalent_forks_receive_the_same_sandbox_receipt ... ok\n\ntest result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 6 tests\ntest tests::invalid_stage_is_rejected_without_a_partial_snapshot ... ok\ntest tests::sandbox_numeric_exports_reject_unknown_inputs ... ok\ntest tests::fuel_probe_reports_a_state_preserving_fault ... ok\ntest tests::claim_fingerprint_is_stable ... ok\ntest tests::stages_expose_the_complete_monotonic_story ... ok\ntest tests::sandbox_samples_cover_success_and_each_visible_denial ... ok\n\ntest result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
+      "stderr": "    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s\n     Running unittests src/lib.rs (target/debug/deps/world_core-80e50d9f9fce66a4)\n     Running unittests src/main.rs (target/debug/deps/world_demo-a3d77e626ef74e3a)\n     Running unittests src/lib.rs (target/debug/deps/world_kernel_core-b9734be77d2e610c)\n     Running unittests src/lib.rs (target/debug/deps/world_sandbox-b2ba043ad6b10373)\n     Running unittests src/main.rs (target/debug/deps/world_sandbox_demo-9178d78ebe9b5ebc)\n     Running unittests src/lib.rs (target/debug/deps/world_wasm-0a923bf569d5f32a)\n   Doc-tests world_core\n   Doc-tests world_kernel_core\n   Doc-tests world_sandbox\n   Doc-tests world_wasm\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s\n    Finished `release` profile [optimized] target(s) in 0.02s\n"
+    },
+    {
+      "name": "kernel",
+      "command": "npm run gate:m4:kernel",
+      "exitCode": 0,
+      "durationMs": 757,
+      "stdoutSha256": "ae126d97b9eede8647da96cc30a84a5eac1f57464fd44974387c1aaa720e8ecc",
+      "stdout": "\n> reversible-world-machine@0.0.0 gate:m4:kernel\n> cargo fmt --all -- --check && cargo clippy --locked -p world-kernel-core -- -D warnings && cargo clippy --locked -p world-kernel --target riscv64gc-unknown-none-elf -- -D warnings && cargo test --locked -p world-kernel-core && node --test --experimental-strip-types tests/kernel-transcript.test.ts && node --experimental-strip-types gate/m4-kernel.ts\n\n\nrunning 6 tests\ntest tests::attenuation_can_only_remove_rights ... ok\ntest tests::bounded_revocation_is_atomic_and_removes_all_descendants ... ok\ntest tests::object_kinds_reject_incompatible_rights_and_authorization ... ok\ntest tests::transfer_preserves_the_object_and_cannot_amplify_rights ... ok\ntest tests::deletion_invalidates_stale_handles_even_after_slot_reuse ... ok\ntest tests::handles_are_task_local_and_cannot_be_copied_as_integers ... ok\n\ntest result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n✔ the complete current boot transcript is accepted (0.397208ms)\n✔ a transcript missing the denied kernel write is rejected (0.807375ms)\n✔ a transcript missing the copied-handle denial is rejected (0.180166ms)\n✔ a visible FAIL cannot be hidden behind a later PASS (0.1325ms)\n✔ a non-zero emulator exit is rejected (0.096708ms)\nℹ tests 5\nℹ suites 0\nℹ pass 5\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 73.905708\n\r\nReversible World Machine — M4 capability microkernel\r\n=====================================================\r\n[boot] QEMU virt hart 0 entered machine mode\r\n[trap] machine trap vector installed\r\n[memory] deterministic 4 KiB physical frame allocator ready\r\n[paging] two private Sv39 address spaces created\r\n[user] task A entered U-mode and wrote private value 1\r\n[isolation] task B kernel read denied by a load page fault\r\n[isolation] task B kernel write denied by a store page fault\r\n[user] task B resumed and wrote private value 2\r\n[isolation] same user VA maps distinct physical frames: PASS\r\n[objects] frame/address-space/task/endpoint/IRQ kinds registered\r\n[capability] attenuation and transfer cannot amplify rights: PASS\r\n[capability] deleted handles cannot regain meaning after slot reuse: PASS\r\n[scheduler] receiver blocked at endpoint rendezvous\r\n[ipc] endpoint capability authorized sender message 42\r\n[ipc] receiver resumed in U-mode and accepted message 42\r\n[capability] copied raw handle denied in another task: PASS\r\n[scheduler] order receiver(block) -> sender -> receiver -> intruder: PASS\r\n[revocation] budget 3 changed nothing; budget 4 removed 4 descendants\r\n[shutdown] controlled QEMU finisher\r\nRWM-M4 PASS\r\nM4 capability kernel smoke test\n-------------------------------\nELF artifact bytes: 110008\nEmulator: QEMU emulator version 11.0.2\nKernel object kinds: 5\nTask-local capability tables: PASS\nAuthorized synchronous endpoint message: 42\nCopied-handle denial: PASS\nDeterministic scheduler activations: 4\nAttenuation/transfer non-amplification: PASS\nDeletion/stale-handle protection: PASS\nAtomic bounded revocation: PASS\nControlled shutdown: PASS\nResult: PASS\n",
+      "stderr": "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s\n     Running unittests src/lib.rs (target/debug/deps/world_kernel_core-b9734be77d2e610c)\n   Doc-tests world_kernel_core\n    Finished `release` profile [optimized] target(s) in 0.02s\n"
+    },
+    {
+      "name": "determinism",
+      "command": "npm run determinism:m4",
+      "exitCode": 0,
+      "durationMs": 863,
+      "stdoutSha256": "dc9eade0844f19883b773532d6e2ad5af7b27b3af9e1fb75c194d31919af512c",
+      "stdout": "\n> reversible-world-machine@0.0.0 determinism:m4\n> node --experimental-strip-types gate/determinism-m4.ts\n\nM4 deterministic capability-kernel boot\n---------------------------------------\nFresh virtual machines: 3\nScheduled user task activations per machine: 4\nAuthorized endpoint messages per machine: 1\nDenied copied handles per machine: 1\nTranscript SHA-256: 80472fbcda030943b8d890ee45dadae9834291283cbdc133bfa4a1e2a591aba3\nUART transcripts: byte-identical\nResult: PASS\n",
+      "stderr": "    Finished `release` profile [optimized] target(s) in 0.02s\n"
+    },
+    {
+      "name": "demo",
+      "command": "npm run demo:kernel",
+      "exitCode": 0,
+      "durationMs": 267,
+      "stdoutSha256": "b2dd7483ab95272711c93f7c1ecf6400b91551c6ebb34f4f07f826119622b46f",
+      "stdout": "\n> reversible-world-machine@0.0.0 demo:kernel\n> node --experimental-strip-types demo/kernel.ts\n\nBuilding the M4 RISC-V kernel...\nBooting one virtual machine. Its UART output follows:\n\r\nReversible World Machine — M4 capability microkernel\r\n=====================================================\r\n[boot] QEMU virt hart 0 entered machine mode\r\n[trap] machine trap vector installed\r\n[memory] deterministic 4 KiB physical frame allocator ready\r\n[paging] two private Sv39 address spaces created\r\n[user] task A entered U-mode and wrote private value 1\r\n[isolation] task B kernel read denied by a load page fault\r\n[isolation] task B kernel write denied by a store page fault\r\n[user] task B resumed and wrote private value 2\r\n[isolation] same user VA maps distinct physical frames: PASS\r\n[objects] frame/address-space/task/endpoint/IRQ kinds registered\r\n[capability] attenuation and transfer cannot amplify rights: PASS\r\n[capability] deleted handles cannot regain meaning after slot reuse: PASS\r\n[scheduler] receiver blocked at endpoint rendezvous\r\n[ipc] endpoint capability authorized sender message 42\r\n[ipc] receiver resumed in U-mode and accepted message 42\r\n[capability] copied raw handle denied in another task: PASS\r\n[scheduler] order receiver(block) -> sender -> receiver -> intruder: PASS\r\n[revocation] budget 3 changed nothing; budget 4 removed 4 descendants\r\n[shutdown] controlled QEMU finisher\r\nRWM-M4 PASS\r\n\nDemo check: PASS — QEMU enforced memory isolation and capability-controlled IPC.\n",
+      "stderr": "    Finished `release` profile [optimized] target(s) in 0.02s\n"
+    }
+  ],
+  "claims": {
+    "m3MemoryIsolationPreserved": true,
+    "fiveKernelObjectKindsRepresented": true,
+    "handlesAreTaskLocalAndGenerationChecked": true,
+    "attenuationAndTransferDoNotAmplify": true,
+    "deletionInvalidatesStaleHandles": true,
+    "revocationIsBoundedAndAtomic": true,
+    "endpointIpcRequiresSendAndReceiveAuthority": true,
+    "copiedRawHandleIsDenied": true,
+    "schedulingOrderAndTranscriptAreDeterministic": true,
+    "globalProofClaimed": false
+  },
+  "limitations": [
+    "M4 schedules four fixed cooperative activations; it does not yet save arbitrary user register contexts or preempt on a timer.",
+    "The capability and lineage tables are fixed-size, and exhausted generations or lineage slots are not reclaimed.",
+    "The hardware demo uses one synchronous endpoint; general endpoint queues, reply capabilities, and capability transfer through IPC remain future work.",
+    "IRQ is represented as a typed kernel object but no physical interrupt is dispatched in this milestone.",
+    "The gate is bounded builder evidence on one declared toolchain and is not an independent audit or global proof."
+  ]
 }

@@ -250,6 +250,12 @@ M4 is a fixed-capacity cooperative slice, not a claim of general preemptive
 scheduling, full userspace capability management, physical IRQ delivery, or
 global proof.
 
+Candidate history:
+
+- Source commit `e171c2499d48d6cf545c12cf450bf4301fc0894d`
+  completed a clean `SELF-GATE PASS`. The exact machine-readable result and
+  report update are preserved separately from the source commit.
+
 ## M5 — World runtime on the kernel
 
 Entry: capability kernel gate passes.
