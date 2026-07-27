@@ -347,6 +347,10 @@ name = "world-kernel"
 version = "0.0.0"
 
 [[package]]
+name = "world-kernel-core"
+version = "0.0.0"
+
+[[package]]
 name = "world-sandbox"
 version = "0.0.0"
 dependencies = [
