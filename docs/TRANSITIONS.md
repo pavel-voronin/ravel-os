@@ -29,7 +29,10 @@ belong to the refinement model described in `STORAGE_MODEL.md`.
 ## `step_actor`
 
 The sequencer selects the first envelope of a runnable actor. The evaluator
-receives a complete deterministic `TurnContext`.
+receives a complete deterministic `TurnContext`. The public command contains
+no fuel parameter. V0A's trusted sequencer supplies the fixed, versioned fuel
+policy; an attempted per-turn caller override is rejected without state
+change.
 
 On success, one commit:
 

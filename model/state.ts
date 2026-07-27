@@ -20,7 +20,6 @@ export interface ActorDefinition {
   readonly kind: "counter-v1";
   readonly codeHash: string;
   readonly runtimeAbiVersion: string;
-  readonly defaultFuel: number;
   readonly supervisorId: ActorId | null;
 }
 

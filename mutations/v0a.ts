@@ -20,6 +20,11 @@ import { constructNaiveSplitClaimState } from "../durability/refinement.ts";
 import { initializeStorage } from "../durability/transition-plan.ts";
 import { headChecksum } from "../durability/records.ts";
 import { recover } from "../durability/recovery.ts";
+import {
+  evaluateActor,
+  turnPrngSeed,
+  V0_ACTOR_TURN_FUEL,
+} from "../model/actor-machine.ts";
 
 export interface MutationResult {
   readonly id: string;
@@ -96,7 +101,6 @@ function cases(): readonly MutationCase[] {
           kind: "step_actor",
           worldId: "W",
           actorId: "counter",
-          fuel: 1,
         }).state;
         const actor = state.worlds.W?.actors.counter;
         assert.ok(actor);
@@ -367,6 +371,70 @@ function cases(): readonly MutationCase[] {
         const mutant = structuredClone(state);
         mutant.worlds.W!.logicalTime += 1;
         assert.notEqual(canonicalize(mutant), before);
+      },
+    },
+    {
+      id: "caller-controls-step-fuel",
+      invariant: 11,
+      wrongImplementation:
+        "step_actor forwards a caller-supplied fuel limit into evaluation.",
+      killedBy: "public command shape and CallerControlledFuel rejection",
+      run: () => {
+        const state = worldWithDeliveredMessage("fuel-mutant", {
+          kind: "increment",
+          amount: 1,
+        });
+        assert.deepEqual(
+          apply(
+            state,
+            {
+              kind: "step_actor",
+              worldId: "W",
+              actorId: "counter",
+              fuel: 0,
+            } as never,
+          ),
+          { kind: "Rejected", reason: "CallerControlledFuel" },
+        );
+
+        const world = state.worlds.W;
+        const actor = world?.actors.counter;
+        const messageId = actor?.inbox[0];
+        const envelope = messageId ? world?.envelopes[messageId] : undefined;
+        assert.ok(world);
+        assert.ok(actor);
+        assert.ok(envelope);
+        const context = {
+          actorId: actor.id,
+          actorCodeHash: actor.definition.codeHash,
+          runtimeAbiVersion: actor.definition.runtimeAbiVersion,
+          durableState: actor.state.content,
+          inputEnvelope: envelope,
+          capabilityView: actor.capabilityIds.map(
+            (id) => world.capabilities[id]!,
+          ),
+          logicalTime: world.logicalTime,
+          prngSeed: turnPrngSeed(actor.id, envelope.id, world.logicalTime),
+          configuration: {
+            sequencer: "single-v0",
+            fuelPolicy: `fixed-v0:${V0_ACTOR_TURN_FUEL}`,
+          },
+        } as const;
+        assert.equal(
+          evaluateActor(actor.definition, {
+            ...context,
+            fuel: V0_ACTOR_TURN_FUEL,
+          }).kind,
+          "Committed",
+        );
+        const callerSelected = evaluateActor(actor.definition, {
+          ...context,
+          fuel: 0,
+        });
+        assert.equal(callerSelected.kind, "Fault");
+        if (callerSelected.kind === "Fault") {
+          assert.equal(callerSelected.fault.kind, "OutOfFuel");
+        }
       },
     },
   ];

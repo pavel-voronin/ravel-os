@@ -75,7 +75,9 @@ TurnResult
 ```
 
 A fault is a result of deterministic evaluation inside `step_actor`. It is not
-a public command.
+a public command. `fuel` comes from the trusted, versioned runtime policy and
+is never supplied by the public per-turn command. In V0A that policy is the
+fixed `V0_ACTOR_TURN_FUEL`; actor definitions contain no fuel override.
 
 ## External effects
 

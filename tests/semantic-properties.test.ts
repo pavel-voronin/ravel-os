@@ -97,7 +97,6 @@ test("a deterministic actor fault consumes the message without partial state", (
     kind: "step_actor",
     worldId: "W",
     actorId: "counter",
-    fuel: 10,
   }).state;
 
   const actor = state.worlds.W?.actors.counter;
@@ -148,6 +147,54 @@ test("unknown commands cannot inject a caller-selected actor fault", () => {
     kind: "Rejected",
     reason: "UnknownCommand:commit_actor_fault",
   });
+});
+
+test("a caller cannot override the durable actor fuel policy", () => {
+  const state = applied(
+    applied(basicWorld(), {
+      kind: "append_observation",
+      observationId: "fuel-policy",
+      source: "test",
+      payload: { kind: "increment", amount: 1 },
+    }).state,
+    {
+      kind: "deliver_observation",
+      worldId: "W",
+      observationId: "fuel-policy",
+      actorId: "counter",
+    },
+  ).state;
+  const before = executionStateHash(state.worlds.W!);
+
+  const injected = apply(
+    state,
+    {
+      kind: "step_actor",
+      worldId: "W",
+      actorId: "counter",
+      fuel: 0,
+    } as never,
+  );
+  assert.deepEqual(injected, {
+    kind: "Rejected",
+    reason: "CallerControlledFuel",
+  });
+  assert.equal(executionStateHash(state.worlds.W!), before);
+
+  const trusted = applied(state, {
+    kind: "step_actor",
+    worldId: "W",
+    actorId: "counter",
+  });
+  assert.equal(
+    trusted.state.worlds.W?.actors.counter?.state.content &&
+      (
+        trusted.state.worlds.W.actors.counter.state.content as {
+          counter?: number;
+        }
+      ).counter,
+    1,
+  );
 });
 
 test("forked worlds do not share mutable actor containers", () => {

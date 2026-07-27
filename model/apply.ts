@@ -1,4 +1,8 @@
-import { evaluateActor, turnPrngSeed } from "./actor-machine.ts";
+import {
+  evaluateActor,
+  turnPrngSeed,
+  V0_ACTOR_TURN_FUEL,
+} from "./actor-machine.ts";
 import { canonicalize, InvalidJsonValue, semanticId } from "./canonical-hash.ts";
 import type { Command } from "./commands.ts";
 import { assertSystemInvariants } from "./invariants.ts";
@@ -160,7 +164,6 @@ export function apply(input: SystemState, command: Command): ApplyResult {
             kind: command.definition.kind,
             codeHash: command.definition.codeHash,
             runtimeAbiVersion: command.definition.runtimeAbiVersion,
-            defaultFuel: command.definition.defaultFuel,
             supervisorId: command.definition.supervisorId,
           },
         },
@@ -273,6 +276,9 @@ export function apply(input: SystemState, command: Command): ApplyResult {
     }
 
     case "step_actor": {
+      if (Object.hasOwn(command, "fuel")) {
+        return reject("CallerControlledFuel");
+      }
       const world = findWorld(state, command.worldId);
       if (isRejected(world)) return world;
       const actor = world.actors[command.actorId];
@@ -296,8 +302,11 @@ export function apply(input: SystemState, command: Command): ApplyResult {
         capabilityView,
         logicalTime: world.logicalTime,
         prngSeed: turnPrngSeed(actor.id, envelope.id, world.logicalTime),
-        fuel: command.fuel ?? actor.definition.defaultFuel,
-        configuration: { sequencer: "single-v0" },
+        fuel: V0_ACTOR_TURN_FUEL,
+        configuration: {
+          sequencer: "single-v0",
+          fuelPolicy: `fixed-v0:${V0_ACTOR_TURN_FUEL}`,
+        },
       });
 
       const turnKind =

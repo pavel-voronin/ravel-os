@@ -21,7 +21,7 @@ and traces through depth four. Nothing in this document claims global proof.
 | 8 | One logical claim transition plus validator | Stale winning world cursor | Yes | `claim_effect` |
 | 9 | `position = frontier + 1`; no decrement transition | Not curated | Yes, through outcomes | Claim/outcome snapshots |
 | 10 | Owner-bound unique effect lifecycle validation | Outcome before dispatch; copied live claim authority | Main tree plus post-claim fork | Outcome plus dispatch unit test |
-| 11 | No public fault command; evaluator selects fault | Not curated | No faults | N/A |
+| 11 | No public fault/fuel control; trusted fixed fuel policy | Caller-controlled step fuel | Dedicated fuel-policy subspace | N/A |
 | 12 | Fault commit path and `stateBefore` validation | Partial fault delta | No faults | Success only; fault pending |
 | 13 | Creator/reachability and claim-owner lifecycle validation | Missing delivery edge; copied live claim authority | Main tree plus post-claim fork | Representative snapshots |
 | 14 | Evidence records and explicit uncertainty text | Not curated | Evidence structure only | Outcome snapshot |
@@ -204,18 +204,22 @@ and traces through depth four. Nothing in this document claims global proof.
 
 ## 11. An external caller cannot choose an actor fault
 
-- **Enforcement location:** `step_actor` invokes the evaluator; there is no
-  public fault transition. Unknown runtime commands are rejected.
+- **Enforcement location:** `step_actor` invokes the evaluator with
+  `V0_ACTOR_TURN_FUEL`; there is no public fault transition or command fuel
+  field. An injected field is explicitly rejected.
 - **Positive scenario:** `burn` with insufficient fuel deterministically
-  produces `OutOfFuel`.
-- **Minimal wrong implementation:** expose `commit_actor_fault(reason)` as a
-  public command.
+  produces `OutOfFuel` under trusted policy, while one increment commits.
+- **Minimal wrong implementation:** expose `commit_actor_fault(reason)` or
+  forward `step_actor(..., fuel: 0)` into evaluation.
 - **Killing test:** `unknown commands cannot inject a caller-selected actor
-  fault`.
-- **Bounded explorer:** no faulting actor turn is included.
+  fault`, `a caller cannot override the durable actor fuel policy`, and curated
+  `caller-controls-step-fuel`.
+- **Bounded explorer:** a depth-one subspace offers the normal turn and a
+  caller fuel override from the same pre-state; the override is rejected.
 - **Durability:** N/A in the current gate.
-- **Remaining limitation:** actor definitions are trusted functions; sandboxed
-  code and ABI validation arrive in the WASM milestone.
+- **Remaining limitation:** the fixed budget is trusted runtime code, and
+  actor definitions are trusted functions. Sandboxed code, versioned
+  per-module policy, and ABI validation arrive in the WASM milestone.
 
 ## 12. Fault consumes its envelope and applies no partial delta
 

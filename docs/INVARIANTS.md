@@ -13,7 +13,8 @@
 9. Frontier positions never decrease or become reusable.
 10. A real adapter is never called before the claim owner durably records the
     unique `DispatchStarted`.
-11. An actor fault cannot be selected by an external caller.
+11. An actor fault cannot be selected by an external caller, including through
+    a per-turn fuel override.
 12. A fault consumes its envelope into dead letters and installs no partial delta.
 13. Every message, intent, state version, capability, claim, dispatch, and
     outcome has recorded origin.

@@ -10,6 +10,8 @@ import type {
   WorldCapability,
 } from "./state.ts";
 
+export const V0_ACTOR_TURN_FUEL = 10;
+
 export interface TurnContext {
   readonly actorId: ActorId;
   readonly actorCodeHash: string;

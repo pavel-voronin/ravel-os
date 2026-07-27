@@ -10,7 +10,6 @@ export const v0aActorDefinition: ActorDefinition = {
   kind: "counter-v1",
   codeHash: "counter-v1-code",
   runtimeAbiVersion: "world-abi-v0",
-  defaultFuel: 10,
   supervisorId: null,
 };
 

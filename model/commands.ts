@@ -39,7 +39,6 @@ export type Command =
       readonly kind: "step_actor";
       readonly worldId: WorldId;
       readonly actorId: ActorId;
-      readonly fuel?: number;
     }
   | {
       readonly kind: "fork_world";

@@ -7,6 +7,7 @@ import {
   dispatchStartedBranchA,
   forkedWorldsWithPendingIntent,
   intentIdIn,
+  worldWithDeliveredMessage,
 } from "../fixtures/v0a.ts";
 import type { SystemState } from "../model/state.ts";
 
@@ -152,6 +153,31 @@ assert.ok(
   ),
 );
 
+const fuelPolicyInitial = worldWithDeliveredMessage("bounded-fuel-policy", {
+  kind: "increment",
+  amount: 1,
+});
+const fuelPolicyCommands = [
+  {
+    kind: "step_actor",
+    worldId: "W",
+    actorId: "counter",
+  },
+  {
+    kind: "step_actor",
+    worldId: "W",
+    actorId: "counter",
+    fuel: 0,
+  } as never,
+] satisfies readonly Command[];
+const fuelPolicy = explore(fuelPolicyInitial, () => fuelPolicyCommands, 1);
+const fuelOverrideRejections = fuelPolicy.rejections.filter(
+  ({ rejection }) => rejection.reason === "CallerControlledFuel",
+);
+assert.equal(fuelPolicy.stats.exploredTransitions, 2);
+assert.equal(fuelOverrideRejections.length, 1);
+assert.equal(fuelPolicy.visited.length, 2);
+
 console.log("V0A bounded exploration");
 console.log("------------------------");
 console.log("Configuration: 2 worlds, 1 domain, 1 shared intent, 3 outcomes");
@@ -184,6 +210,15 @@ console.log(
 );
 console.log(
   "Scope: NaN, Infinity, undefined, and a sparse array at observation ingress; no global proof is claimed.",
+);
+console.log("");
+console.log("V0A adversarial fuel-policy subspace");
+console.log("------------------------------------");
+console.log(
+  `Fuel-policy subspace: ${fuelPolicy.stats.exploredTransitions} transitions, ${fuelOverrideRejections.length} caller-override rejection`,
+);
+console.log(
+  "Scope: one increment message with trusted actor fuel versus one injected per-turn override; no global proof is claimed.",
 );
 
 if (result.stats.invariantViolations !== 0) process.exitCode = 1;

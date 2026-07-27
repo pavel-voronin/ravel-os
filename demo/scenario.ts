@@ -37,7 +37,6 @@ const actorDefinition: ActorDefinition = {
   kind: "counter-v1",
   codeHash: "demo-notifier-v1",
   runtimeAbiVersion: "world-abi-v0",
-  defaultFuel: 10,
   supervisorId: null,
 };
 
