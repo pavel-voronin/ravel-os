@@ -347,6 +347,7 @@ name = "world-kernel"
 version = "0.0.0"
 dependencies = [
  "world-kernel-core",
+ "world-user-runtime",
 ]
 
 [[package]]
@@ -368,6 +369,10 @@ version = "0.0.0"
 dependencies = [
  "world-sandbox",
 ]
+
+[[package]]
+name = "world-user-runtime"
+version = "0.0.0"
 
 [[package]]
 name = "world-wasm"

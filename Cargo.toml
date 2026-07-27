@@ -6,6 +6,7 @@ members = [
     "rust/world-sandbox",
     "rust/world-sandbox-demo",
     "rust/world-kernel",
+    "rust/world-user-runtime",
     "rust/world-wasm",
 ]
 resolver = "3"
@@ -25,3 +26,4 @@ wasmi = { version = "1.1.0", default-features = false, features = [
 ] }
 wat = "1.254.0"
 world-kernel-core = { path = "rust/world-kernel-core" }
+world-user-runtime = { path = "rust/world-user-runtime" }

@@ -19,6 +19,7 @@ mod kernel {
     use world_kernel_core::{
         CapabilityError, CapabilitySystem, Handle, ObjectId, ObjectKind, Rights,
     };
+    use world_user_runtime::{EXPECTED_OBSERVATION, TRACE_MARKER, WorldTrace, run_guided_world};
 
     const UART_BASE: usize = 0x1000_0000;
     const UART_THR: usize = 0;
@@ -59,6 +60,7 @@ mod kernel {
     const SYSCALL_OK: usize = 0;
     const SYSCALL_CAPABILITY_DENIED: usize = 1;
     const ENDPOINT_OBJECT: ObjectId = ObjectId::new(42);
+    const WORLD_ENDPOINT_OBJECT: ObjectId = ObjectId::new(43);
 
     const FRAME_A0: usize = 8;
     const FRAME_A1: usize = 9;
@@ -73,6 +75,9 @@ mod kernel {
     static IPC_MESSAGE_READY: AtomicBool = AtomicBool::new(false);
     static IPC_MESSAGE: AtomicUsize = AtomicUsize::new(0);
     static IPC_UNAUTHORIZED_DENIED: AtomicBool = AtomicBool::new(false);
+    static WORLD_RECEIVER_WAITING: AtomicBool = AtomicBool::new(false);
+    static WORLD_MESSAGE_READY: AtomicBool = AtomicBool::new(false);
+    static WORLD_MESSAGE: AtomicUsize = AtomicUsize::new(0);
 
     struct CapabilityCell(UnsafeCell<CapabilitySystem>);
 
@@ -91,6 +96,32 @@ mod kernel {
     }
 
     static CAPABILITIES: CapabilityCell = CapabilityCell::new();
+
+    #[unsafe(no_mangle)]
+    #[unsafe(link_section = ".user")]
+    #[inline(never)]
+    extern "C" fn user_world_runtime(output: *mut usize, observation: usize) -> usize {
+        let trace = run_guided_world(observation);
+        unsafe {
+            write_volatile(output.add(0), trace.marker);
+            write_volatile(output.add(1), trace.state_before);
+            write_volatile(output.add(2), trace.observation);
+            write_volatile(output.add(3), trace.state_after);
+            write_volatile(output.add(4), trace.fault_state_before);
+            write_volatile(output.add(5), trace.fault_state_after);
+            write_volatile(output.add(6), trace.supervisor_faults);
+            write_volatile(output.add(7), trace.branch_a_state);
+            write_volatile(output.add(8), trace.branch_b_state);
+            write_volatile(output.add(9), trace.frontier_position);
+            write_volatile(output.add(10), trace.winning_branch);
+            write_volatile(output.add(11), trace.stale_branch_denied);
+            write_volatile(output.add(12), trace.reversible_intent);
+            write_volatile(output.add(13), trace.provenance_parent_state);
+            write_volatile(output.add(14), trace.provenance_observation);
+            write_volatile(output.add(15), trace.completed);
+        }
+        trace.completed
+    }
 
     global_asm!(
         r#"
@@ -244,6 +275,10 @@ mod kernel {
         beq     a0, t2, .Lsender
         li      t2, 5
         beq     a0, t2, .Lintruder
+        li      t2, 6
+        beq     a0, t2, .Lworld_runtime
+        li      t2, 7
+        beq     a0, t2, .Lobservation_source
 
         li      t2, 2
         bne     a0, t2, .Lm3_write
@@ -285,6 +320,30 @@ mod kernel {
         li      t0, 1
         bne     a0, t0, .Luser_failure
         li      t1, 5
+        j       .Lrecord_success
+
+    .Lworld_runtime:
+        bnez    a1, .Lworld_runtime_resumed
+        mv      a0, a2
+        li      a7, 2
+        ecall
+        j       .Luser_failure
+    .Lworld_runtime_resumed:
+        mv      a1, a2
+        li      a0, 0x20000
+        call    user_world_runtime
+        li      t0, 1
+        bne     a0, t0, .Luser_failure
+        li      a7, 0
+        ecall
+
+    .Lobservation_source:
+        mv      a0, a1
+        li      a1, 35
+        li      a7, 1
+        ecall
+        bnez    a0, .Luser_failure
+        li      t1, 7
 
     .Lrecord_success:
         li      t0, 0x20000
@@ -343,6 +402,11 @@ mod kernel {
         forged_sender: Handle,
     }
 
+    struct WorldEndpointCaps {
+        receiver: Handle,
+        sender: Handle,
+    }
+
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum DemoTaskState {
         Runnable,
@@ -391,8 +455,8 @@ mod kernel {
     #[unsafe(no_mangle)]
     extern "C" fn kernel_main(hart_id: usize, _device_tree: usize) -> ! {
         kprintln!();
-        kprintln!("Reversible World Machine — M4 capability microkernel");
-        kprintln!("=====================================================");
+        kprintln!("Reversible World Machine — M5 world runtime on capability IPC");
+        kprintln!("===============================================================");
         kprintln!("[boot] QEMU virt hart {hart_id} entered machine mode");
 
         configure_machine();
@@ -443,8 +507,10 @@ mod kernel {
 
         run_capability_ipc_demo(capability_demo);
 
+        run_world_runtime_demo();
+
         kprintln!("[shutdown] controlled QEMU finisher");
-        kprintln!("RWM-M4 PASS");
+        kprintln!("RWM-M5 PASS");
         shutdown(FINISHER_PASS)
     }
 
@@ -530,6 +596,10 @@ mod kernel {
 
         fn data_value(&self) -> usize {
             unsafe { read_volatile(self.data_frame as *const usize) }
+        }
+
+        fn world_trace(&self) -> WorldTrace {
+            unsafe { read_volatile(self.data_frame as *const WorldTrace) }
         }
     }
 
@@ -705,12 +775,92 @@ mod kernel {
         kprintln!("[revocation] budget 3 changed nothing; budget 4 removed 4 descendants");
     }
 
+    fn run_world_runtime_demo() {
+        let capabilities = CAPABILITIES.with(|system| {
+            let root = cap_ok(
+                system.bootstrap(
+                    0,
+                    WORLD_ENDPOINT_OBJECT,
+                    ObjectKind::Endpoint,
+                    Rights::SEND | Rights::RECEIVE | Rights::CONTROL,
+                ),
+                "cannot create world mailbox endpoint",
+            );
+            WorldEndpointCaps {
+                receiver: cap_ok(
+                    system.transfer(0, root, 6, Rights::RECEIVE),
+                    "cannot delegate world mailbox receive authority",
+                ),
+                sender: cap_ok(
+                    system.transfer(0, root, 7, Rights::SEND),
+                    "cannot delegate observation send authority",
+                ),
+            }
+        });
+
+        let runtime = UserTask::new(6);
+        let observation_source = UserTask::new(7);
+
+        runtime.run(0, capabilities.receiver.raw() as usize);
+        require(
+            WORLD_RECEIVER_WAITING.load(Ordering::SeqCst),
+            "world runtime did not block on its mailbox",
+        );
+        kprintln!("[mailbox] U-mode world runtime blocked awaiting one observation");
+
+        observation_source.run(capabilities.sender.raw() as usize, 0);
+        require(
+            observation_source.data_value() == 7
+                && WORLD_MESSAGE_READY.load(Ordering::SeqCst)
+                && WORLD_MESSAGE.load(Ordering::SeqCst) == EXPECTED_OBSERVATION,
+            "observation source did not deliver through capability IPC",
+        );
+        kprintln!("[mailbox] capability IPC delivered explicit observation 35");
+
+        runtime.run(1, WORLD_MESSAGE.load(Ordering::SeqCst));
+        let trace = runtime.world_trace();
+        require(
+            trace.marker == TRACE_MARKER,
+            "user runtime trace marker mismatch",
+        );
+        require(
+            trace.state_before == 7 && trace.observation == 35 && trace.state_after == 42,
+            "atomic actor turn produced the wrong state",
+        );
+        require(
+            trace.fault_state_before == trace.fault_state_after && trace.supervisor_faults == 1,
+            "supervised fault exposed a partial state delta",
+        );
+        require(
+            trace.branch_a_state == 42
+                && trace.branch_b_state == 42
+                && trace.frontier_position == 1
+                && trace.winning_branch == 1
+                && trace.stale_branch_denied == 1,
+            "fork/frontier trace is incomplete",
+        );
+        require(
+            trace.reversible_intent == 350
+                && trace.provenance_parent_state == 7
+                && trace.provenance_observation == 35
+                && trace.completed == 1,
+            "intent provenance trace is incomplete",
+        );
+
+        kprintln!("[turn] atomic Rust actor turn committed state 7 + 35 = 42");
+        kprintln!("[supervisor] faulted turn left state byte-for-byte at 42");
+        kprintln!("[fork] branches A and B retained equivalent execution state 42");
+        kprintln!("[frontier] branch A claimed position 1; stale branch B was denied");
+        kprintln!("[intent] reversible intent 350 recorded; no external adapter called");
+        kprintln!("[explain] state 42 <- observation 35 <- parent state 7");
+    }
+
     fn cap_ok<T>(result: Result<T, CapabilityError>, message: &str) -> T {
         match result {
             Ok(value) => value,
             Err(error) => {
                 kprintln!("[capability] {message}: {error:?}");
-                kprintln!("RWM-M4 FAIL");
+                kprintln!("RWM-M5 FAIL");
                 shutdown(FINISHER_FAIL)
             }
         }
@@ -739,7 +889,7 @@ mod kernel {
                     read_csr_mepc(),
                     read_csr_mtval()
                 );
-                kprintln!("RWM-M4 FAIL");
+                kprintln!("RWM-M5 FAIL");
                 shutdown(FINISHER_FAIL)
             }
         }
@@ -753,17 +903,18 @@ mod kernel {
                 let authorized = CAPABILITIES.with(|system| {
                     system.authorize(task as u8, handle, ObjectKind::Endpoint, Rights::SEND)
                 });
-                if authorized != Ok(ENDPOINT_OBJECT) {
+                let Ok(object) = authorized else {
                     IPC_UNAUTHORIZED_DENIED.store(true, Ordering::SeqCst);
                     return resume_after_syscall(frame, SYSCALL_CAPABILITY_DENIED);
-                }
+                };
+                let (receiver_waiting, message_ready, message) = endpoint_state(object);
                 require(
-                    IPC_RECEIVER_WAITING.load(Ordering::SeqCst),
+                    receiver_waiting.load(Ordering::SeqCst),
                     "synchronous sender ran without a waiting receiver",
                 );
-                IPC_MESSAGE.store(frame.registers[FRAME_A1], Ordering::SeqCst);
-                IPC_MESSAGE_READY.store(true, Ordering::SeqCst);
-                IPC_RECEIVER_WAITING.store(false, Ordering::SeqCst);
+                message.store(frame.registers[FRAME_A1], Ordering::SeqCst);
+                message_ready.store(true, Ordering::SeqCst);
+                receiver_waiting.store(false, Ordering::SeqCst);
                 resume_after_syscall(frame, SYSCALL_OK)
             }
             SYSCALL_ENDPOINT_RECEIVE => {
@@ -771,20 +922,43 @@ mod kernel {
                 let authorized = CAPABILITIES.with(|system| {
                     system.authorize(task as u8, handle, ObjectKind::Endpoint, Rights::RECEIVE)
                 });
-                if authorized != Ok(ENDPOINT_OBJECT) {
+                let Ok(object) = authorized else {
                     return resume_after_syscall(frame, SYSCALL_CAPABILITY_DENIED);
-                }
+                };
+                let (receiver_waiting, _, _) = endpoint_state(object);
                 require(
-                    !IPC_RECEIVER_WAITING.swap(true, Ordering::SeqCst),
+                    !receiver_waiting.swap(true, Ordering::SeqCst),
                     "endpoint already has a waiting receiver",
                 );
                 return_to_kernel()
             }
             syscall => {
                 kprintln!("[syscall] unknown number {syscall} from task {task}");
-                kprintln!("RWM-M4 FAIL");
+                kprintln!("RWM-M5 FAIL");
                 shutdown(FINISHER_FAIL)
             }
+        }
+    }
+
+    fn endpoint_state(
+        object: ObjectId,
+    ) -> (
+        &'static AtomicBool,
+        &'static AtomicBool,
+        &'static AtomicUsize,
+    ) {
+        if object == ENDPOINT_OBJECT {
+            (&IPC_RECEIVER_WAITING, &IPC_MESSAGE_READY, &IPC_MESSAGE)
+        } else if object == WORLD_ENDPOINT_OBJECT {
+            (
+                &WORLD_RECEIVER_WAITING,
+                &WORLD_MESSAGE_READY,
+                &WORLD_MESSAGE,
+            )
+        } else {
+            kprintln!("[ipc] capability names unknown endpoint {}", object.raw());
+            kprintln!("RWM-M5 FAIL");
+            shutdown(FINISHER_FAIL)
         }
     }
 
@@ -901,7 +1075,7 @@ mod kernel {
     fn require(condition: bool, message: &str) {
         if !condition {
             kprintln!("[kernel] assertion failed: {message}");
-            kprintln!("RWM-M4 FAIL");
+            kprintln!("RWM-M5 FAIL");
             shutdown(FINISHER_FAIL)
         }
     }
@@ -922,7 +1096,7 @@ mod kernel {
     #[panic_handler]
     fn panic(info: &PanicInfo<'_>) -> ! {
         kprintln!("[panic] {info}");
-        kprintln!("RWM-M4 FAIL");
+        kprintln!("RWM-M5 FAIL");
         shutdown(FINISHER_FAIL)
     }
 }
