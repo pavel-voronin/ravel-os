@@ -19,6 +19,10 @@ test("M0 demo proves fork equivalence and unique materialization", () => {
     adapter: "simulated-demo-adapter",
     receipt: "demo-receipt-001",
   });
+  assert.match(
+    report.explanation.uncertaintyBoundary,
+    /recorded evidence.*does not claim omniscient knowledge/i,
+  );
 });
 
 test("M0 final state preserves all structural invariants", () => {

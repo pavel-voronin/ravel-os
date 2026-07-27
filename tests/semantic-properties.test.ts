@@ -125,3 +125,37 @@ test("effect outcome cannot be recorded before durable dispatch semantics begin"
     reason: "DispatchNotStarted",
   });
 });
+
+test("unknown commands cannot inject a caller-selected actor fault", () => {
+  const state = basicWorld();
+  const result = apply(
+    state,
+    {
+      kind: "commit_actor_fault",
+      worldId: "W",
+      actorId: "counter",
+      reason: "caller-selected",
+    } as never,
+  );
+  assert.deepEqual(result, {
+    kind: "Rejected",
+    reason: "UnknownCommand:commit_actor_fault",
+  });
+});
+
+test("forked worlds do not share mutable actor containers", () => {
+  const state = forkedWorldsWithPendingIntent();
+  const branchA = state.worlds.A;
+  const branchB = state.worlds.B;
+  assert.ok(branchA);
+  assert.ok(branchB);
+  assert.notStrictEqual(branchA.actors, branchB.actors);
+  const beforeB = structuredClone(branchB.actors.counter?.state.content);
+  const actorA = branchA.actors.counter;
+  assert.ok(actorA);
+  actorA.state = {
+    ...actorA.state,
+    content: { counter: 999 },
+  };
+  assert.deepEqual(branchB.actors.counter?.state.content, beforeB);
+});

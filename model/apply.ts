@@ -342,6 +342,7 @@ export function apply(input: SystemState, command: Command): ApplyResult {
           data: {
             actorId: actor.id,
             envelopeId: messageId,
+            stateBefore: actor.state.id,
             fault: result.fault as unknown as JsonValue,
             supervisorMessageIds,
           },
@@ -595,5 +596,9 @@ export function apply(input: SystemState, command: Command): ApplyResult {
       });
       return finish(state, [evidenceId]);
     }
+    default:
+      return reject(
+        `UnknownCommand:${String((command as { readonly kind?: unknown }).kind)}`,
+      );
   }
 }

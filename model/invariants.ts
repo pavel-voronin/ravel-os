@@ -15,6 +15,30 @@ function claimIdOf(status: IntentStatus): ClaimId | null {
   return status.kind === "Pending" ? null : status.claimId;
 }
 
+function recordDataString(
+  state: SystemState,
+  historyId: string,
+  field: string,
+): string | null {
+  const data = state.historyRecords[historyId]?.data;
+  if (data === null || Array.isArray(data) || typeof data !== "object") return null;
+  const value = (data as Record<string, unknown>)[field];
+  return typeof value === "string" ? value : null;
+}
+
+function worldHasIntentHistory(
+  state: SystemState,
+  worldHistory: readonly string[],
+  kind: "DispatchStarted" | "EffectOutcome",
+  intentId: string,
+): boolean {
+  return worldHistory.some(
+    (historyId) =>
+      state.historyRecords[historyId]?.kind === kind &&
+      recordDataString(state, historyId, "intentId") === intentId,
+  );
+}
+
 export function assertSystemInvariants(state: SystemState): void {
   const evidenceIds = new Set<string>();
   for (const evidence of state.evidence) {
@@ -48,6 +72,10 @@ export function assertSystemInvariants(state: SystemState): void {
     );
     const world = state.worlds[claim.worldId];
     invariant(world, `Claim ${claim.id} references missing world`);
+    invariant(
+      world.externalCursor >= claim.position,
+      `Claim ${claim.id} was not incorporated by its winning world`,
+    );
     const intent = world.intents[claim.intentId];
     invariant(intent, `Claim ${claim.id} references missing intent`);
     invariant(
@@ -100,15 +128,38 @@ export function assertSystemInvariants(state: SystemState): void {
         state.historyRecords[capability.createdBy],
         `Capability ${capability.id} has no creator history`,
       );
+      invariant(
+        capability.rights.length > 0 &&
+          capability.rights.every(
+            (right) => right === "SubmitIntent" || right === "Send",
+          ),
+        `Capability ${capability.id} contains an unknown or empty right set`,
+      );
       if (capability.target.kind === "EffectPort") {
+        invariant(
+          capability.rights.every((right) => right === "SubmitIntent"),
+          `EffectPort capability ${capability.id} has incompatible rights`,
+        );
         invariant(
           state.externalDomains[capability.target.domainId],
           `Capability ${capability.id} targets missing effect domain`,
         );
       } else {
         invariant(
+          capability.rights.every((right) => right === "Send"),
+          `ActorEndpoint capability ${capability.id} has incompatible rights`,
+        );
+        invariant(
           world.actors[capability.target.actorId],
           `Capability ${capability.id} targets missing actor`,
+        );
+      }
+      if (capability.parentCapabilityId !== null) {
+        const parent = world.capabilities[capability.parentCapabilityId];
+        invariant(parent, `Capability ${capability.id} has missing parent`);
+        invariant(
+          capability.rights.every((right) => parent.rights.includes(right)),
+          `Capability ${capability.id} amplifies its parent rights`,
         );
       }
     }
@@ -141,6 +192,11 @@ export function assertSystemInvariants(state: SystemState): void {
           state.historyRecords[deadLetter.faultHistory]?.kind === "ActorTurnFaulted",
           `Dead letter ${deadLetter.envelopeId} has no fault history`,
         );
+        invariant(
+          recordDataString(state, deadLetter.faultHistory, "stateBefore") ===
+            actor.state.id,
+          `Faulted actor ${actor.id} installed a partial state delta`,
+        );
       }
     }
 
@@ -172,8 +228,9 @@ export function assertSystemInvariants(state: SystemState): void {
 
     for (const intent of Object.values(world.intents)) {
       invariant(
-        state.historyRecords[intent.creatorHistory],
-        `Intent ${intent.id} has no creator history`,
+        state.historyRecords[intent.creatorHistory]?.kind ===
+          "ActorTurnCommitted",
+        `Intent ${intent.id} has no committed creator turn`,
       );
       invariant(
         state.externalDomains[intent.domainId],
@@ -182,6 +239,44 @@ export function assertSystemInvariants(state: SystemState): void {
       const claimId = claimIdOf(intent.status);
       if (claimId !== null) {
         invariant(state.claims[claimId], `Intent ${intent.id} has missing claim`);
+      }
+      if (
+        intent.status.kind === "DispatchStarted" ||
+        intent.status.kind === "Succeeded" ||
+        intent.status.kind === "KnownFailure" ||
+        intent.status.kind === "Ambiguous"
+      ) {
+        invariant(
+          worldHasIntentHistory(
+            state,
+            world.history,
+            "DispatchStarted",
+            intent.id,
+          ),
+          `Intent ${intent.id} reached dispatch without DispatchStarted history`,
+        );
+      }
+      if (
+        intent.status.kind === "Succeeded" ||
+        intent.status.kind === "KnownFailure" ||
+        intent.status.kind === "Ambiguous"
+      ) {
+        const evidenceId = intent.status.evidenceId;
+        const outcomeClaimId = intent.status.claimId;
+        const outcomeKind = intent.status.kind;
+        invariant(
+          worldHasIntentHistory(state, world.history, "EffectOutcome", intent.id),
+          `Intent ${intent.id} has outcome without EffectOutcome history`,
+        );
+        const evidence = state.evidence.find(
+          (entry) => entry.id === evidenceId,
+        );
+        invariant(
+          evidence?.kind === "EffectOutcome" &&
+            evidence.claimId === outcomeClaimId &&
+            evidence.outcome === outcomeKind,
+          `Intent ${intent.id} outcome evidence is missing or inconsistent`,
+        );
       }
     }
   }
