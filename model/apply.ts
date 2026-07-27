@@ -11,7 +11,10 @@ import {
   hasOwnDataProperty,
   isKnownCommandKind,
   ownCommandKind,
+  ownDataProperty,
+  ownRecordValue,
   SchemaViolation,
+  setOwnRecordValue,
 } from "./runtime-schema.ts";
 import {
   cloneSystemState,
@@ -62,14 +65,16 @@ function installHistory(
   data: JsonValue,
 ): HistoryId {
   const id = historyId(world.id, world.historyHead, kind, discriminator);
-  if (state.historyRecords[id]) throw new Error(`Duplicate history record ${id}`);
-  state.historyRecords[id] = {
+  if (ownRecordValue(state.historyRecords, id)) {
+    throw new Error(`Duplicate history record ${id}`);
+  }
+  setOwnRecordValue(state.historyRecords, id, {
     id,
     kind,
     worldId: world.id,
     parent: world.historyHead,
     data,
-  };
+  });
   world.history.push(id);
   world.historyHead = id;
   return id;
@@ -81,11 +86,12 @@ function finish(state: SystemState, records: readonly string[]): Applied {
 }
 
 function findWorld(state: SystemState, worldId: string): World | Rejected {
-  return state.worlds[worldId] ?? reject(`Unknown world: ${worldId}`);
+  return ownRecordValue(state.worlds, worldId) ??
+    reject(`Unknown world: ${worldId}`);
 }
 
 function isRejected(value: World | Rejected): value is Rejected {
-  return "kind" in value && value.kind === "Rejected";
+  return ownDataProperty(value, "kind") === "Rejected";
 }
 
 function capId(actorId: string, kind: string, target: string): CapabilityId {
@@ -118,27 +124,38 @@ export function apply(input: SystemState, command: Command): ApplyResult {
 
   switch (command.kind) {
     case "create_world": {
-      if (state.worlds[command.worldId]) return reject("WorldAlreadyExists");
-      const domain =
-        state.externalDomains[command.externalDomainId] ??
-        (state.externalDomains[command.externalDomainId] = {
+      if (ownRecordValue(state.worlds, command.worldId)) {
+        return reject("WorldAlreadyExists");
+      }
+      let domain = ownRecordValue(
+        state.externalDomains,
+        command.externalDomainId,
+      );
+      if (!domain) {
+        domain = {
           id: command.externalDomainId,
           currentFrontier: 0,
-        });
+        };
+        setOwnRecordValue(
+          state.externalDomains,
+          command.externalDomainId,
+          domain,
+        );
+      }
       const firstHistory = historyId(
         command.worldId,
         null,
         "CreateWorld",
         command.externalDomainId,
       );
-      state.historyRecords[firstHistory] = {
+      setOwnRecordValue(state.historyRecords, firstHistory, {
         id: firstHistory,
         kind: "CreateWorld",
         worldId: command.worldId,
         parent: null,
         data: { externalDomainId: command.externalDomainId },
-      };
-      state.worlds[command.worldId] = {
+      });
+      setOwnRecordValue(state.worlds, command.worldId, {
         id: command.worldId,
         parentWorldId: null,
         forkedAt: null,
@@ -151,22 +168,26 @@ export function apply(input: SystemState, command: Command): ApplyResult {
         intents: {},
         history: [firstHistory],
         historyHead: firstHistory,
-      };
+      });
       return finish(state, [firstHistory]);
     }
 
     case "create_actor": {
       const world = findWorld(state, command.worldId);
       if (isRejected(world)) return world;
-      if (world.actors[command.actorId]) return reject("ActorAlreadyExists");
+      if (ownRecordValue(world.actors, command.actorId)) {
+        return reject("ActorAlreadyExists");
+      }
       if (
         command.definition.supervisorId !== null &&
-        !world.actors[command.definition.supervisorId]
+        !ownRecordValue(world.actors, command.definition.supervisorId)
       ) {
         return reject("UnknownSupervisor");
       }
       for (const target of command.sendTargets) {
-        if (!world.actors[target]) return reject(`UnknownSendTarget:${target}`);
+        if (!ownRecordValue(world.actors, target)) {
+          return reject(`UnknownSendTarget:${target}`);
+        }
       }
       if (
         command.effectDomainId !== null &&
@@ -204,11 +225,11 @@ export function apply(input: SystemState, command: Command): ApplyResult {
         deadLetters: [],
         capabilityIds: [],
       };
-      world.actors[actor.id] = actor;
+      setOwnRecordValue(world.actors, actor.id, actor);
 
       if (command.effectDomainId !== null) {
         const id = capId(actor.id, "effect", command.effectDomainId);
-        world.capabilities[id] = {
+        setOwnRecordValue(world.capabilities, id, {
           id,
           worldDomain: world.id,
           holderActorId: actor.id,
@@ -216,12 +237,12 @@ export function apply(input: SystemState, command: Command): ApplyResult {
           rights: ["SubmitIntent"],
           parentCapabilityId: null,
           createdBy: actorHistory,
-        };
+        });
         actor.capabilityIds.push(id);
       }
       for (const targetActorId of command.sendTargets) {
         const id = capId(actor.id, "send", targetActorId);
-        world.capabilities[id] = {
+        setOwnRecordValue(world.capabilities, id, {
           id,
           worldDomain: world.id,
           holderActorId: actor.id,
@@ -229,14 +250,14 @@ export function apply(input: SystemState, command: Command): ApplyResult {
           rights: ["Send"],
           parentCapabilityId: null,
           createdBy: actorHistory,
-        };
+        });
         actor.capabilityIds.push(id);
       }
       return finish(state, [actorHistory]);
     }
 
     case "append_observation": {
-      if (state.observations[command.observationId]) {
+      if (ownRecordValue(state.observations, command.observationId)) {
         return reject("ObservationAlreadyExists");
       }
       const evidenceId: EvidenceId = semanticId(
@@ -250,28 +271,33 @@ export function apply(input: SystemState, command: Command): ApplyResult {
         observationId: command.observationId,
         source: command.source,
       });
-      state.observations[command.observationId] = {
+      setOwnRecordValue(state.observations, command.observationId, {
         id: command.observationId,
         source: command.source,
         payload: command.payload,
         evidenceId,
-      };
+      });
       return finish(state, [evidenceId]);
     }
 
     case "deliver_observation": {
       const world = findWorld(state, command.worldId);
       if (isRejected(world)) return world;
-      const actor = world.actors[command.actorId];
+      const actor = ownRecordValue(world.actors, command.actorId);
       if (!actor) return reject("UnknownActor");
-      const observation = state.observations[command.observationId];
+      const observation = ownRecordValue(
+        state.observations,
+        command.observationId,
+      );
       if (!observation) return reject("UnknownObservation");
       const messageId = semanticId(
         "external-delivery",
         observation.id,
         actor.id,
       );
-      if (world.envelopes[messageId]) return reject("ObservationAlreadyDelivered");
+      if (ownRecordValue(world.envelopes, messageId)) {
+        return reject("ObservationAlreadyDelivered");
+      }
       const deliveryHistory = installHistory(
         state,
         world,
@@ -283,7 +309,7 @@ export function apply(input: SystemState, command: Command): ApplyResult {
           messageId,
         },
       );
-      world.envelopes[messageId] = {
+      setOwnRecordValue(world.envelopes, messageId, {
         id: messageId,
         targetActorId: actor.id,
         payload: observation.payload,
@@ -292,7 +318,7 @@ export function apply(input: SystemState, command: Command): ApplyResult {
           observationId: observation.id,
           deliveryHistory,
         },
-      };
+      });
       actor.inbox.push(messageId);
       return finish(state, [deliveryHistory, messageId]);
     }
@@ -300,15 +326,15 @@ export function apply(input: SystemState, command: Command): ApplyResult {
     case "step_actor": {
       const world = findWorld(state, command.worldId);
       if (isRejected(world)) return world;
-      const actor = world.actors[command.actorId];
+      const actor = ownRecordValue(world.actors, command.actorId);
       if (!actor) return reject("UnknownActor");
       if (actor.status !== "Runnable") return reject("ActorNotRunnable");
       const messageId = actor.inbox[0];
       if (!messageId) return reject("InboxEmpty");
-      const envelope = world.envelopes[messageId];
+      const envelope = ownRecordValue(world.envelopes, messageId);
       if (!envelope) throw new Error(`Missing envelope ${messageId}`);
       const capabilityView = actor.capabilityIds.map((id) => {
-        const capability = world.capabilities[id];
+        const capability = ownRecordValue(world.capabilities, id);
         if (!capability) throw new Error(`Missing capability ${id}`);
         return capability;
       });
@@ -343,14 +369,14 @@ export function apply(input: SystemState, command: Command): ApplyResult {
         const supervisorMessageIds: string[] = [];
         const supervisorId = actor.definition.supervisorId;
         if (supervisorId !== null) {
-          const supervisor = world.actors[supervisorId];
+          const supervisor = ownRecordValue(world.actors, supervisorId);
           if (!supervisor) throw new Error(`Missing supervisor ${supervisorId}`);
           const supervisorMessageId = semanticId(
             "fault-notification",
             actor.id,
             messageId,
           );
-          world.envelopes[supervisorMessageId] = {
+          setOwnRecordValue(world.envelopes, supervisorMessageId, {
             id: supervisorMessageId,
             targetActorId: supervisor.id,
             payload: {
@@ -364,11 +390,11 @@ export function apply(input: SystemState, command: Command): ApplyResult {
               faultHistory: turnHistoryId,
               failedEnvelopeId: messageId,
             },
-          };
+          });
           supervisor.inbox.push(supervisorMessageId);
           supervisorMessageIds.push(supervisorMessageId);
         }
-        state.historyRecords[turnHistoryId] = {
+        setOwnRecordValue(state.historyRecords, turnHistoryId, {
           id: turnHistoryId,
           kind: "ActorTurnFaulted",
           worldId: world.id,
@@ -380,7 +406,7 @@ export function apply(input: SystemState, command: Command): ApplyResult {
             fault: result.fault as unknown as JsonValue,
             supervisorMessageIds,
           },
-        };
+        });
         world.history.push(turnHistoryId);
         world.historyHead = turnHistoryId;
         world.logicalTime += 1;
@@ -397,7 +423,7 @@ export function apply(input: SystemState, command: Command): ApplyResult {
       };
       const outgoingMessageIds: string[] = [];
       result.delta.outgoingMessages.forEach((outgoing, index) => {
-        const target = world.actors[outgoing.targetActorId];
+        const target = ownRecordValue(world.actors, outgoing.targetActorId);
         if (!target) throw new Error(`Evaluator targeted missing actor`);
         const message = semanticId(
           "actor-output",
@@ -406,7 +432,7 @@ export function apply(input: SystemState, command: Command): ApplyResult {
           "message",
           index,
         );
-        world.envelopes[message] = {
+        setOwnRecordValue(world.envelopes, message, {
           id: message,
           targetActorId: target.id,
           payload: outgoing.payload,
@@ -415,7 +441,7 @@ export function apply(input: SystemState, command: Command): ApplyResult {
             turnHistory: turnHistoryId,
             senderActorId: actor.id,
           },
-        };
+        });
         target.inbox.push(message);
         outgoingMessageIds.push(message);
       });
@@ -436,10 +462,10 @@ export function apply(input: SystemState, command: Command): ApplyResult {
           payload: proposed.payload,
           status: { kind: "Pending" },
         };
-        world.intents[intentId] = intent;
+        setOwnRecordValue(world.intents, intentId, intent);
         intentIds.push(intentId);
       });
-      state.historyRecords[turnHistoryId] = {
+      setOwnRecordValue(state.historyRecords, turnHistoryId, {
         id: turnHistoryId,
         kind: "ActorTurnCommitted",
         worldId: world.id,
@@ -462,7 +488,7 @@ export function apply(input: SystemState, command: Command): ApplyResult {
             ]),
           ],
         },
-      };
+      });
       world.history.push(turnHistoryId);
       world.historyHead = turnHistoryId;
       world.logicalTime += 1;
@@ -475,7 +501,9 @@ export function apply(input: SystemState, command: Command): ApplyResult {
     }
 
     case "fork_world": {
-      if (state.worlds[command.childWorldId]) return reject("WorldAlreadyExists");
+      if (ownRecordValue(state.worlds, command.childWorldId)) {
+        return reject("WorldAlreadyExists");
+      }
       const source = findWorld(state, command.sourceWorldId);
       if (isRejected(source)) return source;
       const child = structuredClone(source);
@@ -499,31 +527,31 @@ export function apply(input: SystemState, command: Command): ApplyResult {
         writable: false,
       });
       for (const [id, capability] of Object.entries(child.capabilities)) {
-        child.capabilities[id] = {
+        setOwnRecordValue(child.capabilities, id, {
           ...capability,
           worldDomain: child.id,
-        };
+        });
       }
-      state.historyRecords[forkHistory] = {
+      setOwnRecordValue(state.historyRecords, forkHistory, {
         id: forkHistory,
         kind: "ForkWorld",
         worldId: child.id,
         parent: source.historyHead,
         data: { sourceWorldId: source.id },
-      };
+      });
       child.history.push(forkHistory);
       child.historyHead = forkHistory;
-      state.worlds[child.id] = child;
+      setOwnRecordValue(state.worlds, child.id, child);
       return finish(state, [forkHistory]);
     }
 
     case "claim_effect": {
       const world = findWorld(state, command.worldId);
       if (isRejected(world)) return world;
-      const intent = world.intents[command.intentId];
+      const intent = ownRecordValue(world.intents, command.intentId);
       if (!intent) return reject("UnknownIntent");
       if (intent.status.kind !== "Pending") return reject("IntentNotPending");
-      const domain = state.externalDomains[intent.domainId];
+      const domain = ownRecordValue(state.externalDomains, intent.domainId);
       if (!domain) return reject("UnknownExternalDomain");
       if (
         world.externalCursor !== command.expectedFrontier ||
@@ -533,7 +561,9 @@ export function apply(input: SystemState, command: Command): ApplyResult {
       }
       const position = command.expectedFrontier + 1;
       const claimId = semanticId("claim", domain.id, position);
-      if (state.claims[claimId]) return reject("ClaimAlreadyExists");
+      if (ownRecordValue(state.claims, claimId)) {
+        return reject("ClaimAlreadyExists");
+      }
       const claimHistory = installHistory(
         state,
         world,
@@ -541,14 +571,14 @@ export function apply(input: SystemState, command: Command): ApplyResult {
         claimId,
         { intentId: intent.id, claimId, position, domainId: domain.id },
       );
-      state.claims[claimId] = {
+      setOwnRecordValue(state.claims, claimId, {
         id: claimId,
         domainId: domain.id,
         position,
         worldId: world.id,
         intentId: intent.id,
         createdBy: claimHistory,
-      };
+      });
       domain.currentFrontier = position;
       world.externalCursor = position;
       intent.status = { kind: "Reserved", claimId, position };
@@ -558,11 +588,11 @@ export function apply(input: SystemState, command: Command): ApplyResult {
     case "mark_dispatch_started": {
       const world = findWorld(state, command.worldId);
       if (isRejected(world)) return world;
-      const intent = world.intents[command.intentId];
+      const intent = ownRecordValue(world.intents, command.intentId);
       if (!intent) return reject("UnknownIntent");
       if (intent.status.kind !== "Reserved") return reject("IntentNotReserved");
       const { claimId, position } = intent.status;
-      const claim = state.claims[claimId];
+      const claim = ownRecordValue(state.claims, claimId);
       if (!claim) return reject("UnknownClaim");
       if (
         claim.worldId !== world.id ||
@@ -586,13 +616,13 @@ export function apply(input: SystemState, command: Command): ApplyResult {
     case "record_effect_outcome": {
       const world = findWorld(state, command.worldId);
       if (isRejected(world)) return world;
-      const intent = world.intents[command.intentId];
+      const intent = ownRecordValue(world.intents, command.intentId);
       if (!intent) return reject("UnknownIntent");
       if (intent.status.kind !== "DispatchStarted") {
         return reject("DispatchNotStarted");
       }
       const { claimId, position } = intent.status;
-      const claim = state.claims[claimId];
+      const claim = ownRecordValue(state.claims, claimId);
       if (!claim) return reject("UnknownClaim");
       if (
         claim.worldId !== world.id ||

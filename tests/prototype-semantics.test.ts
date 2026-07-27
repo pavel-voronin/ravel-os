@@ -5,6 +5,7 @@ import { apply } from "../model/apply.ts";
 import { canonicalize } from "../model/canonical-hash.ts";
 import type { Command } from "../model/commands.ts";
 import type { TurnContext } from "../model/actor-machine.ts";
+import { emptySystemState } from "../model/state.ts";
 import {
   v0aActorDefinition,
   worldWithDeliveredMessage,
@@ -132,4 +133,34 @@ test("public commands require every operand to be an own data property", () => {
 
   assert.deepEqual(clean, { kind: "Rejected", reason: "InvalidCommand" });
   assert.deepEqual(polluted, clean);
+});
+
+test("record identifiers cannot alias Object.prototype properties", () => {
+  const createdWorld = apply(emptySystemState(), {
+    kind: "create_world",
+    worldId: "__proto__",
+    externalDomainId: "constructor",
+  });
+  assert.equal(createdWorld.kind, "Applied");
+  if (createdWorld.kind !== "Applied") return;
+  assert.ok(Object.hasOwn(createdWorld.state.worlds, "__proto__"));
+  assert.ok(Object.hasOwn(createdWorld.state.externalDomains, "constructor"));
+
+  const createdActor = apply(createdWorld.state, {
+    kind: "create_actor",
+    worldId: "__proto__",
+    actorId: "toString",
+    definition: v0aActorDefinition,
+    initialState: { counter: 0 },
+    effectDomainId: "constructor",
+    sendTargets: [],
+  });
+  assert.equal(createdActor.kind, "Applied");
+  if (createdActor.kind !== "Applied") return;
+  const world = Object.getOwnPropertyDescriptor(
+    createdActor.state.worlds,
+    "__proto__",
+  )?.value;
+  assert.ok(world);
+  assert.ok(Object.hasOwn(world.actors, "toString"));
 });

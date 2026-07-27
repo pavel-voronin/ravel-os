@@ -8,6 +8,7 @@ import type {
 type JsonObject = Record<string, unknown>;
 
 const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+const defineProperty = Object.defineProperty;
 
 export class SchemaViolation extends TypeError {
   constructor(path: string, reason: string) {
@@ -28,6 +29,28 @@ export function hasOwnDataProperty(value: unknown, key: string): boolean {
   if (value === null || typeof value !== "object") return false;
   const descriptor = getOwnPropertyDescriptor(value, key);
   return Boolean(descriptor?.enumerable && "value" in descriptor);
+}
+
+export function ownRecordValue<T>(
+  record: Readonly<Record<string, T>>,
+  key: string,
+): T | undefined {
+  return hasOwnDataProperty(record, key)
+    ? (ownDataProperty(record, key) as T)
+    : undefined;
+}
+
+export function setOwnRecordValue<T>(
+  record: Record<string, T>,
+  key: string,
+  value: T,
+): void {
+  defineProperty(record, key, {
+    value,
+    enumerable: true,
+    configurable: true,
+    writable: true,
+  });
 }
 
 function schema(

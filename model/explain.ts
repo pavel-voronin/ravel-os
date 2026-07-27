@@ -12,6 +12,10 @@ import type {
   WorldCapability,
   WorldId,
 } from "./state.ts";
+import {
+  ownDataProperty,
+  ownRecordValue,
+} from "./runtime-schema.ts";
 
 export interface IntentExplanation {
   readonly worldId: WorldId;
@@ -60,7 +64,7 @@ function stringValue(value: JsonValue | undefined, field: string): string {
 
 function capabilityIds(record: HistoryRecord): readonly CapabilityId[] {
   const data = objectValue(record.data);
-  const ids = data.capabilitiesUsed;
+  const ids = ownDataProperty(data, "capabilitiesUsed");
   if (!Array.isArray(ids)) return [];
   return ids.map((id) => stringValue(id, "capabilitiesUsed[]"));
 }
@@ -70,7 +74,7 @@ function claimForIntent(
   intent: EffectIntent,
 ): ClaimRecord | null {
   if (intent.status.kind === "Pending") return null;
-  return state.claims[intent.status.claimId] ?? null;
+  return ownRecordValue(state.claims, intent.status.claimId) ?? null;
 }
 
 function effectEvidence(
@@ -108,19 +112,22 @@ export function explainIntent(
   worldId: WorldId,
   intentId: IntentId,
 ): IntentExplanation {
-  const world = state.worlds[worldId];
+  const world = ownRecordValue(state.worlds, worldId);
   if (!world) throw new Error(`Unknown world: ${worldId}`);
-  const intent = world.intents[intentId];
+  const intent = ownRecordValue(world.intents, intentId);
   if (!intent) throw new Error(`Unknown intent: ${intentId}`);
-  const actor = world.actors[intent.creatorActorId];
+  const actor = ownRecordValue(world.actors, intent.creatorActorId);
   if (!actor) throw new Error(`Missing creator actor: ${intent.creatorActorId}`);
-  const turn = state.historyRecords[intent.creatorHistory];
+  const turn = ownRecordValue(state.historyRecords, intent.creatorHistory);
   if (!turn || turn.kind !== "ActorTurnCommitted") {
     throw new Error(`Intent ${intent.id} has no committed creator turn`);
   }
   const turnData = objectValue(turn.data);
-  const inputEnvelopeId = stringValue(turnData.envelopeId, "envelopeId");
-  const envelope = world.envelopes[inputEnvelopeId];
+  const inputEnvelopeId = stringValue(
+    ownDataProperty(turnData, "envelopeId") as JsonValue | undefined,
+    "envelopeId",
+  );
+  const envelope = ownRecordValue(world.envelopes, inputEnvelopeId);
   if (!envelope) throw new Error(`Missing input envelope: ${inputEnvelopeId}`);
 
   let observationId: ObservationId | null = null;
@@ -128,11 +135,14 @@ export function explainIntent(
   if (envelope.origin.kind === "ExternalObservation") {
     observationId = envelope.origin.observationId;
     observationSource =
-      state.observations[envelope.origin.observationId]?.source ?? null;
+      ownRecordValue(
+        state.observations,
+        envelope.origin.observationId,
+      )?.source ?? null;
   }
 
   const capabilities = capabilityIds(turn).map((id) => {
-    const capability = world.capabilities[id];
+    const capability = ownRecordValue(world.capabilities, id);
     if (!capability) throw new Error(`Missing used capability: ${id}`);
     return logicalCapability(capability);
   });

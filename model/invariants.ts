@@ -1,6 +1,8 @@
 import type { ClaimId, IntentStatus, SystemState } from "./state.ts";
 import {
   assertSystemStateShape,
+  ownDataProperty,
+  ownRecordValue,
   SchemaViolation,
 } from "./runtime-schema.ts";
 
@@ -24,9 +26,9 @@ function recordDataString(
   historyId: string,
   field: string,
 ): string | null {
-  const data = state.historyRecords[historyId]?.data;
+  const data = ownRecordValue(state.historyRecords, historyId)?.data;
   if (data === null || Array.isArray(data) || typeof data !== "object") return null;
-  const value = (data as Record<string, unknown>)[field];
+  const value = ownDataProperty(data, field);
   return typeof value === "string" ? value : null;
 }
 
@@ -38,7 +40,7 @@ function worldHasIntentHistory(
 ): boolean {
   return worldHistory.some(
     (historyId) =>
-      state.historyRecords[historyId]?.kind === kind &&
+      ownRecordValue(state.historyRecords, historyId)?.kind === kind &&
       recordDataString(state, historyId, "intentId") === intentId,
   );
 }
@@ -84,26 +86,26 @@ export function assertSystemInvariants(state: SystemState): void {
       Math.max(maximumClaimByDomain.get(claim.domainId) ?? 0, claim.position),
     );
 
-    const domain = state.externalDomains[claim.domainId];
+    const domain = ownRecordValue(state.externalDomains, claim.domainId);
     invariant(domain, `Claim ${claim.id} references missing domain`);
     invariant(
       domain.currentFrontier >= claim.position,
       `Claim ${claim.id} is beyond its domain frontier`,
     );
-    const world = state.worlds[claim.worldId];
+    const world = ownRecordValue(state.worlds, claim.worldId);
     invariant(world, `Claim ${claim.id} references missing world`);
     invariant(
       world.externalCursor >= claim.position,
       `Claim ${claim.id} was not incorporated by its winning world`,
     );
-    const intent = world.intents[claim.intentId];
+    const intent = ownRecordValue(world.intents, claim.intentId);
     invariant(intent, `Claim ${claim.id} references missing intent`);
     invariant(
       claimIdOf(intent.status) === claim.id,
       `Claim ${claim.id} is not installed on its intent`,
     );
     invariant(
-      state.historyRecords[claim.createdBy],
+      ownRecordValue(state.historyRecords, claim.createdBy),
       `Claim ${claim.id} has no creator history`,
     );
   }
@@ -122,7 +124,7 @@ export function assertSystemInvariants(state: SystemState): void {
     }
     const claimId = recordDataString(state, history.id, "claimId");
     invariant(claimId !== null, `${history.kind} ${history.id} has no claim`);
-    const claim = state.claims[claimId];
+    const claim = ownRecordValue(state.claims, claimId);
     invariant(claim, `${history.kind} ${history.id} references missing claim`);
     invariant(
       history.worldId === claim.worldId,
@@ -142,7 +144,10 @@ export function assertSystemInvariants(state: SystemState): void {
   }
 
   for (const world of Object.values(state.worlds)) {
-    const domain = state.externalDomains[world.externalDomainId];
+    const domain = ownRecordValue(
+      state.externalDomains,
+      world.externalDomainId,
+    );
     invariant(domain, `World ${world.id} references missing external domain`);
     invariant(
       world.externalCursor <= domain.currentFrontier,
@@ -155,7 +160,7 @@ export function assertSystemInvariants(state: SystemState): void {
     );
     for (const historyId of world.history) {
       invariant(
-        state.historyRecords[historyId],
+        ownRecordValue(state.historyRecords, historyId),
         `World ${world.id} references missing history ${historyId}`,
       );
     }
@@ -165,14 +170,14 @@ export function assertSystemInvariants(state: SystemState): void {
         capability.worldDomain === world.id,
         `Capability ${capability.id} escaped authority domain`,
       );
-      const holder = world.actors[capability.holderActorId];
+      const holder = ownRecordValue(world.actors, capability.holderActorId);
       invariant(holder, `Capability ${capability.id} has missing holder`);
       invariant(
         holder.capabilityIds.includes(capability.id),
         `Capability ${capability.id} is absent from holder table`,
       );
       invariant(
-        state.historyRecords[capability.createdBy],
+        ownRecordValue(state.historyRecords, capability.createdBy),
         `Capability ${capability.id} has no creator history`,
       );
       invariant(
@@ -188,7 +193,10 @@ export function assertSystemInvariants(state: SystemState): void {
           `EffectPort capability ${capability.id} has incompatible rights`,
         );
         invariant(
-          state.externalDomains[capability.target.domainId],
+          ownRecordValue(
+            state.externalDomains,
+            capability.target.domainId,
+          ),
           `Capability ${capability.id} targets missing effect domain`,
         );
       } else {
@@ -197,12 +205,15 @@ export function assertSystemInvariants(state: SystemState): void {
           `ActorEndpoint capability ${capability.id} has incompatible rights`,
         );
         invariant(
-          world.actors[capability.target.actorId],
+          ownRecordValue(world.actors, capability.target.actorId),
           `Capability ${capability.id} targets missing actor`,
         );
       }
       if (capability.parentCapabilityId !== null) {
-        const parent = world.capabilities[capability.parentCapabilityId];
+        const parent = ownRecordValue(
+          world.capabilities,
+          capability.parentCapabilityId,
+        );
         invariant(parent, `Capability ${capability.id} has missing parent`);
         invariant(
           capability.rights.every((right) => parent.rights.includes(right)),
@@ -213,17 +224,17 @@ export function assertSystemInvariants(state: SystemState): void {
 
     for (const actor of Object.values(world.actors)) {
       invariant(
-        state.historyRecords[actor.state.createdBy],
+        ownRecordValue(state.historyRecords, actor.state.createdBy),
         `Actor ${actor.id} state has no creator history`,
       );
       for (const capabilityId of actor.capabilityIds) {
         invariant(
-          world.capabilities[capabilityId],
+          ownRecordValue(world.capabilities, capabilityId),
           `Actor ${actor.id} references missing capability`,
         );
       }
       for (const envelopeId of actor.inbox) {
-        const envelope = world.envelopes[envelopeId];
+        const envelope = ownRecordValue(world.envelopes, envelopeId);
         invariant(envelope, `Actor ${actor.id} inbox references missing envelope`);
         invariant(
           envelope.targetActorId === actor.id,
@@ -232,11 +243,14 @@ export function assertSystemInvariants(state: SystemState): void {
       }
       for (const deadLetter of actor.deadLetters) {
         invariant(
-          world.envelopes[deadLetter.envelopeId],
+          ownRecordValue(world.envelopes, deadLetter.envelopeId),
           `Dead letter references missing envelope ${deadLetter.envelopeId}`,
         );
         invariant(
-          state.historyRecords[deadLetter.faultHistory]?.kind === "ActorTurnFaulted",
+          ownRecordValue(
+            state.historyRecords,
+            deadLetter.faultHistory,
+          )?.kind === "ActorTurnFaulted",
           `Dead letter ${deadLetter.envelopeId} has no fault history`,
         );
         invariant(
@@ -249,16 +263,22 @@ export function assertSystemInvariants(state: SystemState): void {
 
     for (const envelope of Object.values(world.envelopes)) {
       invariant(
-        world.actors[envelope.targetActorId],
+        ownRecordValue(world.actors, envelope.targetActorId),
         `Envelope ${envelope.id} targets missing actor`,
       );
       if (envelope.origin.kind === "ExternalObservation") {
         invariant(
-          state.observations[envelope.origin.observationId],
+          ownRecordValue(
+            state.observations,
+            envelope.origin.observationId,
+          ),
           `Envelope ${envelope.id} references missing observation`,
         );
         invariant(
-          state.historyRecords[envelope.origin.deliveryHistory],
+          ownRecordValue(
+            state.historyRecords,
+            envelope.origin.deliveryHistory,
+          ),
           `Envelope ${envelope.id} has no delivery history`,
         );
       } else {
@@ -267,7 +287,7 @@ export function assertSystemInvariants(state: SystemState): void {
             ? envelope.origin.turnHistory
             : envelope.origin.faultHistory;
         invariant(
-          state.historyRecords[historyId],
+          ownRecordValue(state.historyRecords, historyId),
           `Envelope ${envelope.id} has no creator history`,
         );
       }
@@ -275,17 +295,20 @@ export function assertSystemInvariants(state: SystemState): void {
 
     for (const intent of Object.values(world.intents)) {
       invariant(
-        state.historyRecords[intent.creatorHistory]?.kind ===
+        ownRecordValue(
+          state.historyRecords,
+          intent.creatorHistory,
+        )?.kind ===
           "ActorTurnCommitted",
         `Intent ${intent.id} has no committed creator turn`,
       );
       invariant(
-        state.externalDomains[intent.domainId],
+        ownRecordValue(state.externalDomains, intent.domainId),
         `Intent ${intent.id} targets missing domain`,
       );
       const claimId = claimIdOf(intent.status);
       if (intent.status.kind !== "Pending") {
-        const claim = state.claims[intent.status.claimId];
+        const claim = ownRecordValue(state.claims, intent.status.claimId);
         invariant(claim, `Intent ${intent.id} has missing claim`);
         invariant(
           claim.intentId === intent.id &&

@@ -1,6 +1,18 @@
 import { createHash } from "node:crypto";
 import type { JsonValue, SystemState, World, WorldId } from "./state.ts";
 
+const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+
+function ownRecordEntry<T>(
+  record: Readonly<Record<string, T>>,
+  key: string,
+): T | undefined {
+  const descriptor = getOwnPropertyDescriptor(record, key);
+  return descriptor?.enumerable && "value" in descriptor
+    ? (descriptor.value as T)
+    : undefined;
+}
+
 export class InvalidJsonValue extends TypeError {
   constructor(path: string, reason: string) {
     super(`Invalid JSON value at ${path}: ${reason}`);
@@ -188,13 +200,15 @@ export function executionStateHash(world: World): string {
 }
 
 export function historyHash(state: SystemState, worldId: WorldId): string {
-  const world = state.worlds[worldId];
+  const world = ownRecordEntry(state.worlds, worldId);
   if (!world) throw new Error(`Unknown world: ${worldId}`);
-  return hashValue(world.history.map((id) => state.historyRecords[id]));
+  return hashValue(
+    world.history.map((id) => ownRecordEntry(state.historyRecords, id)),
+  );
 }
 
 export function worldHeadHash(state: SystemState, worldId: WorldId): string {
-  const world = state.worlds[worldId];
+  const world = ownRecordEntry(state.worlds, worldId);
   if (!world) throw new Error(`Unknown world: ${worldId}`);
   return hashValue({
     executionStateHash: executionStateHash(world),
