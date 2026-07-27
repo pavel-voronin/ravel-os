@@ -1,24 +1,25 @@
-# Milestone report: V0A-HARDENED second repaired candidate
+# Milestone report: V0A-HARDENED third repaired candidate
 
 Status: **SELF-GATE PASS**
 
 ## Identity
 
 - Tested source candidate:
-  `ef01d642473259000cd9044c4211bc5745b6e62e`
+  `7b0b089dbe3613d5a6759b87f558a2249da325c8`
 - Baseline: annotated tag `v0a-baseline` at
   `d9d3e55a9d37d8176f8b6aac5ecbba095f600450`
 - Date and timezone: 2026-07-27, Asia/Makassar
 - Builder: primary Codex development thread
 - First independent audit of candidate `e0aa438`: **FAIL**
 - First independent re-review of candidate `29be2f4`: **FAIL**
+- Second independent re-review of candidate `ef01d64`: **FAIL**
 - Independent review of this candidate: **Not performed**
-- Machine result: `gate-results/V0A_HARDENED.json`, schema version 3
+- Machine result: `gate-results/V0A_HARDENED.json`, schema version 4
 
 The gate runner verified a clean worktree at the exact tested source candidate.
 No dirty-tree override was used.
 
-This self-gate does not erase or relabel either failed independent review. It
+This self-gate does not erase or relabel any failed independent review. It
 records builder evidence that all five known blockers now have direct repairs.
 Only another fresh independent review can clear V0A-HARDENED and allow M1 to
 resume.
@@ -32,7 +33,7 @@ on the external commitment line. The stale branch is rejected without state
 change, and the winning result can be explained through its claim, capability,
 actor turn, delivered message, and original observation.
 
-The repaired candidate additionally demonstrates five negative properties:
+The repaired candidate additionally demonstrates six negative properties:
 
 1. A post-claim fork can see historical intent status but cannot dispatch or
    resolve its parent's claim.
@@ -40,17 +41,20 @@ The repaired candidate additionally demonstrates five negative properties:
    hashes, invariant-valid state, or recovered roots through coercion.
 3. A public caller cannot force `OutOfFuel`; the trusted runtime supplies the
    fixed V0A policy.
-4. Inherited JavaScript properties cannot become command or actor-message
-   fields, and identifiers such as `__proto__` cannot alias record-map
-   prototypes.
+4. Inherited JavaScript properties, array iterators, and array methods cannot
+   become, hide, or authorize command/evaluator operands, and identifiers such
+   as `__proto__` cannot alias record-map prototypes.
 5. A content hash proves bytes, not state validity: publication and recovery
    also require the exact runtime schema and every logical invariant.
+6. Publication at the maximum safe head generation is rejected before a
+   storage plan exists, and the storage machine refuses an invalid next head.
 
 In popular terms: copying a world does not copy the right to spend reality;
 two different values cannot hide under one integrity hash; the caller has no
 hidden “make this actor fail” button; changing JavaScript's ambient prototype
-does not rewrite the message; and a correctly sealed box is still rejected if
-what is inside is not a valid world-machine state.
+does not rewrite an object or array; a correctly sealed box is still rejected
+if what is inside is not a valid world-machine state; and a full generation
+counter cannot silently wrap into an unrecoverable publication.
 
 The external receipt remains simulated. No real adapter, browser runtime,
 WebAssembly actor, or hardware kernel participates in V0A.
@@ -64,12 +68,12 @@ The following commands were orchestrated by `npm run gate:v0a`:
 | `npm ci` | 0 | Reinstalled the locked dependency set; zero reported vulnerabilities |
 | `npm run demo:v0a --silent` | 0 | Human fork/materialization/provenance scenario completed |
 | `npm run determinism:v0a` | 0 | Three fresh processes produced byte-identical semantic projections and transcripts |
-| `npm run verify` | 0 | TypeScript check and 33 tests passed; 6 Rust tests passed; `wasm32-wasip1` checking passed |
+| `npm run verify` | 0 | TypeScript check and 36 tests passed; 6 Rust tests passed; `wasm32-wasip1` checking passed |
 | `npm run conformance:v0a` | 0 | 3 TypeScript and 3 filtered independent Rust overlap tests passed |
 | `npm run explore:v0a` | 0 | Main finite configuration and four focused adversarial subspaces passed |
-| `npm run mutation:v0a` | 0 | 18 of 18 curated architecture mutants were killed |
-| `npm run refinement:v0a` | 0 | Four transitions recovered as exact before/after at all modeled prefixes; invalid candidates and publication were rejected |
-| `npm run gate:v0a` | 0 | Wrote schema-3 machine result with `SELF-GATE PASS` |
+| `npm run mutation:v0a` | 0 | 20 of 20 curated architecture mutants were killed |
+| `npm run refinement:v0a` | 0 | Four transitions recovered as exact before/after at all modeled prefixes; invalid candidates, publication, and generation exhaustion were rejected |
+| `npm run gate:v0a` | 0 | Wrote schema-4 machine result with `SELF-GATE PASS` |
 
 Recorded tool versions were Node.js 24.14.1, npm 11.11.0, and Rust 1.96.0.
 
@@ -96,7 +100,7 @@ steps across three separate processes.
 | Fork after dispatch | Depth 2 | 7 transitions | 3 child outcome ownership rejections |
 | Invalid JSON observation ingress | Depth 1 | 4 transitions | 4 invalid-value rejections |
 | Trusted versus caller fuel | Depth 1 | 2 transitions | 1 caller-override rejection |
-| Prototype semantics | 2 fixed inputs | 4 evaluations | 2 clean/polluted stable-result pairs |
+| Prototype semantics | 4 fixed inputs | 8 evaluations | 4 clean/polluted stable-result pairs |
 
 These results are exhaustive only for their printed finite configurations and
 bounds. They are not a global proof and do not cover all V0A transitions or
@@ -124,6 +128,8 @@ all possible host mutations.
 | `prototype-inherited-discriminant` | I2/I16: prototype changes canonical input meaning | Own-field regression and bounded pair | KILLED |
 | `recovery-accepts-schema-invalid-root` | I17: `{}` is treated as `SystemState` | Runtime root/state schema | KILLED |
 | `publication-accepts-invariant-invalid-root` | I17: impossible frontier is published | Pre-publication invariants | KILLED |
+| `array-prototype-controls-semantics` | I2/I16: inherited iterator/method changes canonical array meaning | Descriptor/index traversal and two bounded pairs | KILLED |
+| `publication-overflows-head-generation` | I17: safe generation overflows into invalid head | Pre-plan exhaustion guard and head validation | KILLED |
 
 All 17 invariants retain an enforcement location, positive scenario, minimal
 wrong implementation, killing evidence, explorer/refinement disposition, and
@@ -175,7 +181,9 @@ Additional named checks:
 - malformed/non-finite head: ignored;
 - content-hash-correct `{}` root: ignored;
 - shape-valid but invariant-invalid root: ignored;
-- shape-valid but invariant-invalid publication: rejected before planning.
+- shape-valid but invariant-invalid publication: rejected before planning;
+- maximum-safe generation exhaustion: rejected before planning;
+- directly supplied invalid `BufferHead`: rejected.
 
 The publication model still uses an abstract immutable whole-system root and
 an atomic checksummed head slot.
@@ -191,7 +199,7 @@ Five `Proposed` ADRs now make the repaired rules explicit:
 - ADR 0005: storage boundaries validate exact runtime schemas and invariants.
 
 They strengthen or clarify I2, I3, I5, I7, I10, I11, I13, I16, and I17. The
-baseline and both failed audit verdicts remain unchanged. The ADRs remain
+baseline and all three failed audit verdicts remain unchanged. The ADRs remain
 proposed until independent review evaluates their normative text and evidence.
 
 Second-repair commits:
@@ -201,6 +209,17 @@ Second-repair commits:
 - `95ece1a` — prototype-safe semantic record maps;
 - `9b68ddf` — regressions, 18 mutants, explorer, and refinement evidence;
 - `ef01d64` — exact source candidate with ADRs and recorded failed re-review.
+
+Third-repair commits:
+
+- `0e16d2b` — descriptor/index array semantics across model, durability, and
+  demo, plus exact command/evaluator regressions;
+- `f784a15` — generation exhaustion and invalid-`BufferHead` rejection;
+- `00cc2a3` — two new mutants, expanded prototype subspace, and refinement
+  evidence;
+- `8b74488` — canonical array length descriptor validation;
+- `7b0b089` — exact source candidate with updated ADRs and the retained second
+  re-review FAIL.
 
 ## Limitations and unresolved risks
 
@@ -228,15 +247,15 @@ Second-repair commits:
   behavior are untested.
 - There is no real adapter, cancellation/compensation transition, WebAssembly
   actor, browser runtime, QEMU image, or bootable kernel.
-- Eighteen curated mutants demonstrate sensitivity only to eighteen selected
+- Twenty curated mutants demonstrate sensitivity only to twenty selected
   wrong implementations.
 
 ## Required adversarial questions
 
 ### 1. What incorrect implementation could the tests still miss?
 
-A new semantic field could accidentally use an ordinary property read and
-reopen a prototype channel outside the two fixed bounded inputs. A future
+A new semantic field could accidentally use an ordinary property or array
+method and reopen a prototype channel outside the four fixed bounded inputs. A future
 adapter could also call the external system after changing
 `DispatchStarted` in memory but before its durable head is flushed. The
 abstract model and simulated adapter could pass separately while their physical
@@ -268,31 +287,33 @@ The highest-risk external-boundary trace remains:
 The correct result is explicit uncertainty, never automatic retry or invented
 success. V0A has no real adapter/reboot integration to demonstrate it.
 
-For the next re-review, both prototype traces and all four new malformed
-storage/publication traces must also be reconstructed independently rather than
-trusted through their named tests.
+For the next re-review, both object-prototype traces, both array-prototype
+traces, malformed storage/publication traces, and maximum-generation exhaustion
+must be reconstructed independently rather than trusted through named tests.
 
 ### 4. Which rules changed after the baseline?
 
 ADR 0001 made claim progression owner-bound. ADR 0002 established strict
 canonical JSON. ADR 0003 assigned fuel to trusted runtime policy. ADR 0004
 excluded inherited JavaScript properties from semantic JSON fields and record
-maps. ADR 0005 required exact state/head/root schemas and full logical
-validation at publication and recovery.
+maps, and now defines semantic arrays by own length/index descriptors. ADR 0005
+required exact state/head/root schemas and full logical validation at
+publication and recovery, and now rejects generation exhaustion before a plan
+and invalid heads at the storage boundary.
 
 ### 5. What prevents this gate from being considered complete?
 
 Nothing prevents the repaired **self-gate** from being complete at
-`ef01d642473259000cd9044c4211bc5745b6e62e`: every required command passed.
+`7b0b089dbe3613d5a6759b87f558a2249da325c8`: every required command passed.
 
-V0A-HARDENED still cannot clear its release boundary or resume M1 because both
-independent reviews returned FAIL and no fresh independent review of this
-second repaired candidate has passed.
+V0A-HARDENED still cannot clear its release boundary or resume M1 because all
+three independent reviews returned FAIL and no fresh independent review of
+this third repaired candidate has passed.
 
 ## Verdict
 
 **SELF-GATE PASS** for
-`ef01d642473259000cd9044c4211bc5745b6e62e`.
+`7b0b089dbe3613d5a6759b87f558a2249da325c8`.
 
 All five known blockers have direct repairs, ordinary regressions, curated
 mutants, declared bounded or refinement evidence, and independent Rust overlap
