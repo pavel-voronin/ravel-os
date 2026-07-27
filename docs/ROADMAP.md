@@ -248,9 +248,10 @@ one guided launcher, a human README, and a SHA-256 artifact manifest.
 The release gate builds twice, verifies byte-identical manifests and every
 listed file, runs the copied package through three QEMU boots, and serves and
 compiles its shipped browser WASM. Architecture, threat model, clean-checkout
-instructions, and claim-to-evidence mapping are current. Clean self-gate
-identity and the local release tag are recorded after the source candidate
-passes.
+instructions, and claim-to-evidence mapping are current. Source commit
+`a053ed01e585413111e51bfba0ad2ddf07d2ae70` completed the clean
+`SELF-GATE PASS` and is tagged `v0.1.0`. This finishes builder-owned M7 work;
+the independent hardened-release criterion remains explicitly separate.
 
 ## Delivery discipline
 

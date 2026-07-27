@@ -388,3 +388,10 @@ A clean M7 self-gate completes builder-owned implementation and packaging.
 It does not satisfy the independent-audit exit item by itself. Without a fresh
 independent PASS the tag is an educational demonstration release, not a
 hardened security release.
+
+Candidate history:
+
+- Source commit `a053ed01e585413111e51bfba0ad2ddf07d2ae70`
+  completed a clean `SELF-GATE PASS` and is annotated locally as `v0.1.0`.
+  The exact machine-readable result and final report are preserved in an
+  evidence-only child commit.
