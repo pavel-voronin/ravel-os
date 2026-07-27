@@ -23,7 +23,9 @@ durability refinement model. It is intentionally not a kernel yet.
 The normative design is in [`docs/`](docs/). In particular,
 [`docs/INVARIANTS.md`](docs/INVARIANTS.md) defines the properties checked by
 the model, and [`docs/STORAGE_MODEL.md`](docs/STORAGE_MODEL.md) states the
-durability assumptions.
+durability assumptions. [`docs/ROADMAP.md`](docs/ROADMAP.md) defines the
+demonstration-driven path from this model to a portable Rust runtime,
+WebAssembly actors, and a bootable RISC-V kernel.
 
 ## Verify
 
@@ -36,6 +38,12 @@ npm run verify
 
 `verify` performs strict TypeScript checking and runs the semantic, bounded
 exploration, and durability refinement suites.
+
+Run the guided demonstration with:
+
+```sh
+npm run demo
+```
 
 ## Next boundary
 
