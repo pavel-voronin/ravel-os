@@ -1,0 +1,73 @@
+import { hashValue } from "../model/canonical-hash.ts";
+import type { SystemState } from "../model/state.ts";
+import { recoverHead } from "./recovery.ts";
+import {
+  headChecksum,
+  type HeadSlot,
+  type HeadSlotName,
+  type StorageState,
+  type SystemRootRecord,
+} from "./records.ts";
+
+export type StorageStep =
+  | { readonly kind: "BufferRoot"; readonly record: SystemRootRecord }
+  | { readonly kind: "FlushRoot"; readonly rootHash: string }
+  | { readonly kind: "BufferHead"; readonly head: HeadSlot }
+  | { readonly kind: "FlushHead"; readonly slot: HeadSlotName };
+
+export interface TransitionPlan {
+  readonly before: SystemState;
+  readonly after: SystemState;
+  readonly beforeRootHash: string;
+  readonly afterRootHash: string;
+  readonly steps: readonly StorageStep[];
+}
+
+export function initializeStorage(state: SystemState): StorageState {
+  const rootHash = hashValue(state);
+  const record: SystemRootRecord = { hash: rootHash, state: structuredClone(state) };
+  const head: HeadSlot = {
+    slot: "A",
+    generation: 0,
+    rootHash,
+    checksum: headChecksum("A", 0, rootHash),
+  };
+  return {
+    durableRecords: { [rootHash]: record },
+    bufferedRecords: {},
+    durableHeads: { A: head, B: null },
+    bufferedHeads: { A: null, B: null },
+  };
+}
+
+export function buildTransitionPlan(
+  storage: StorageState,
+  before: SystemState,
+  after: SystemState,
+): TransitionPlan {
+  const current = recoverHead(storage);
+  const slot: HeadSlotName = current.slot === "A" ? "B" : "A";
+  const afterRootHash = hashValue(after);
+  const record: SystemRootRecord = {
+    hash: afterRootHash,
+    state: structuredClone(after),
+  };
+  const nextHead: HeadSlot = {
+    slot,
+    generation: current.generation + 1,
+    rootHash: afterRootHash,
+    checksum: headChecksum(slot, current.generation + 1, afterRootHash),
+  };
+  return {
+    before,
+    after,
+    beforeRootHash: current.rootHash,
+    afterRootHash,
+    steps: [
+      { kind: "BufferRoot", record },
+      { kind: "FlushRoot", rootHash: afterRootHash },
+      { kind: "BufferHead", head: nextHead },
+      { kind: "FlushHead", slot },
+    ],
+  };
+}
