@@ -119,3 +119,11 @@ operations will publish immutable logical roots through the durability layer;
 device writes remain storage microsteps. Likewise, future packet arrival
 becomes an explicit observation and outbound network activity remains brokered
 rather than becoming ambient actor authority.
+
+X1 extends that hardware path with kernel-owned 4 KiB mappings for local-APIC
+and I/O-APIC MMIO, a stable assembly IRQ entry, an IDT, PS/2 controller setup,
+a bounded interrupt queue, and a scrolling framebuffer console. The shell
+holds an explicit WorldFS capability. Its `write` operation creates a new
+immutable content-addressed root; retained capabilities continue to address old
+roots. This WorldFS instance is memory-resident, so it is an interactive
+copy-on-write demonstration rather than durable publication evidence.

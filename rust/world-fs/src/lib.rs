@@ -20,6 +20,7 @@ impl Rights {
     pub const READ: Self = Self(1 << 0);
     pub const LIST: Self = Self(1 << 1);
     pub const WRITE: Self = Self(1 << 2);
+    pub const READ_LIST: Self = Self(Self::READ.0 | Self::LIST.0);
     pub const ALL: Self = Self(Self::READ.0 | Self::LIST.0 | Self::WRITE.0);
 
     pub const fn contains(self, required: Self) -> bool {

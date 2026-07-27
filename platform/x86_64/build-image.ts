@@ -168,12 +168,13 @@ const sourceDirty =
 const imageDigest = sha256(image);
 const manifest = {
   schemaVersion: 1,
-  milestone: "X0",
+  milestone: "X1",
   sourceCommit,
   sourceDirty,
   target: "x86_64-unknown-none",
   boot: ["BIOS/MBR", "UEFI removable media"],
-  filesystem: "FAT32 boot volume (not yet WorldFS)",
+  filesystem:
+    "FAT32 boot volume plus memory-resident immutable WorldFS preview",
   image: {
     path: "rwm-x86_64.img",
     bytes: statSync(image).size,

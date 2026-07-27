@@ -5,6 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[dependencies]
+world-fs.workspace = true
+
 [[bin]]
 name = "world-kernel-x86"
 path = "src/main.rs"

@@ -8,16 +8,26 @@ fn main() {
 
 #[cfg(target_os = "none")]
 mod kernel {
+    mod console;
+    mod interrupts;
+    mod keyboard;
     mod limine;
+    mod shell;
 
-    use self::limine::{
-        BaseRevision, Framebuffer, FramebufferRequest, RequestsEndMarker, RequestsStartMarker,
+    use self::{
+        console::FramebufferConsole,
+        keyboard::{Decoder, Key},
+        limine::{
+            BaseRevision, ExecutableAddressRequest, ExecutableCmdlineRequest, FramebufferRequest,
+            HhdmRequest, RequestsEndMarker, RequestsStartMarker, StackSizeRequest,
+        },
+        shell::{Action, Shell},
     };
     use core::{
         arch::asm,
+        cell::UnsafeCell,
         fmt::{self, Write},
         panic::PanicInfo,
-        ptr::write_volatile,
     };
 
     #[used]
@@ -33,11 +43,28 @@ mod kernel {
     static FRAMEBUFFER_REQUEST: FramebufferRequest = FramebufferRequest::new();
 
     #[used]
+    #[unsafe(link_section = ".limine_requests")]
+    static CMDLINE_REQUEST: ExecutableCmdlineRequest = ExecutableCmdlineRequest::new();
+
+    #[used]
+    #[unsafe(link_section = ".limine_requests")]
+    static STACK_SIZE_REQUEST: StackSizeRequest = StackSizeRequest::new(512 * 1024);
+
+    #[used]
+    #[unsafe(link_section = ".limine_requests")]
+    static HHDM_REQUEST: HhdmRequest = HhdmRequest::new();
+
+    #[used]
+    #[unsafe(link_section = ".limine_requests")]
+    static EXECUTABLE_ADDRESS_REQUEST: ExecutableAddressRequest = ExecutableAddressRequest::new();
+
+    #[used]
     #[unsafe(link_section = ".limine_requests_end")]
     static REQUESTS_END: RequestsEndMarker = RequestsEndMarker::new();
 
     const COM1: u16 = 0x3f8;
     const QEMU_DEBUG_EXIT: u16 = 0xf4;
+    const INPUT_BYTES: usize = 128;
 
     struct Serial;
 
@@ -74,6 +101,56 @@ mod kernel {
         }
     }
 
+    struct ConsoleCell(UnsafeCell<Option<FramebufferConsole>>);
+    unsafe impl Sync for ConsoleCell {}
+
+    impl ConsoleCell {
+        const fn new() -> Self {
+            Self(UnsafeCell::new(None))
+        }
+
+        fn initialize(&self, console: FramebufferConsole) {
+            unsafe { *self.0.get() = Some(console) };
+        }
+
+        fn with(&self, operation: impl FnOnce(&mut FramebufferConsole)) {
+            unsafe {
+                if let Some(console) = (&mut *self.0.get()).as_mut() {
+                    operation(console);
+                }
+            }
+        }
+    }
+
+    static CONSOLE: ConsoleCell = ConsoleCell::new();
+
+    struct KernelOutput;
+
+    impl Write for KernelOutput {
+        fn write_str(&mut self, text: &str) -> fmt::Result {
+            Serial.write_str(text)?;
+            CONSOLE.with(|console| {
+                let _ = console.write_str(text);
+            });
+            Ok(())
+        }
+    }
+
+    macro_rules! kprint {
+        ($($arg:tt)*) => {{
+            let _ = write!(KernelOutput, $($arg)*);
+        }};
+    }
+
+    macro_rules! kprintln {
+        () => {{
+            let _ = writeln!(KernelOutput);
+        }};
+        ($($arg:tt)*) => {{
+            let _ = writeln!(KernelOutput, $($arg)*);
+        }};
+    }
+
     macro_rules! serial_println {
         ($($arg:tt)*) => {{
             let _ = writeln!(Serial, $($arg)*);
@@ -98,168 +175,109 @@ mod kernel {
         let framebuffer = response
             .first()
             .unwrap_or_else(|| fail("no graphical framebuffer"));
-        paint_boot_screen(framebuffer);
-        serial_println!(
+        let console = FramebufferConsole::new(framebuffer).unwrap_or_else(|message| fail(message));
+        CONSOLE.initialize(console);
+
+        kprintln!(
             "[graphics] linear framebuffer {}x{}x{} active",
             framebuffer.width,
             framebuffer.height,
             framebuffer.bpp
         );
-        serial_println!("[image] x86_64 kernel reached a graphical boot screen");
-        serial_println!("RWM-X86-X0 PASS");
+        kprintln!("[image] x86_64 kernel reached a graphical boot screen");
+        kprintln!("RWM-X86-X0 PASS");
+
+        let mode = CMDLINE_REQUEST
+            .get_response()
+            .and_then(|response| response.cmdline())
+            .unwrap_or("interactive");
+        let mut shell = Shell::new();
+        if mode.split_ascii_whitespace().any(|word| word == "selftest") {
+            run_self_test(&mut shell);
+        }
+
+        let hhdm_offset = HHDM_REQUEST
+            .get_response()
+            .map(|response| response.offset)
+            .unwrap_or_else(|| fail("higher-half direct map response missing"));
+        let executable = EXECUTABLE_ADDRESS_REQUEST
+            .get_response()
+            .unwrap_or_else(|| fail("executable address response missing"));
+        interrupts::initialize(
+            hhdm_offset,
+            executable.physical_base,
+            executable.virtual_base,
+        );
+        kprintln!("[input] IDT, I/O APIC, and PS/2 keyboard IRQ1 active");
+        kprintln!("RWM-X86-X1 READY");
+        shell.banner(&mut KernelOutput);
+        shell.prompt(&mut KernelOutput);
+        interactive_shell(shell)
+    }
+
+    fn run_self_test(shell: &mut Shell) -> ! {
+        let mut decoder = Decoder::new();
+        let decoder_pass = decoder.feed(0x2a).is_none()
+            && decoder.feed(0x1e) == Some(Key::Character(b'A'))
+            && decoder.feed(0xaa).is_none()
+            && decoder.feed(0x1c) == Some(Key::Enter)
+            && decoder.feed(0x0e) == Some(Key::Backspace);
+        kprintln!(
+            "[keyboard] set-1 decoder handles shift, enter, and backspace: {}",
+            pass(decoder_pass)
+        );
+        let filesystem_pass = shell.self_test(&mut KernelOutput);
+        if !decoder_pass || !filesystem_pass {
+            kprintln!("RWM-X86-X1 FAIL");
+            shutdown(0x11);
+        }
+        kprintln!("[shell] capability-oriented command runtime initialized: PASS");
+        kprintln!("RWM-X86-X1 PASS");
+        kprintln!("RWM-X86-X2-PREVIEW PASS");
         shutdown(0x10)
     }
 
-    fn paint_boot_screen(framebuffer: &Framebuffer) {
-        let width = framebuffer.width as usize;
-        let height = framebuffer.height as usize;
-        let stride = framebuffer.pitch as usize / 4;
-        let address = framebuffer.address() as *mut u32;
-        if framebuffer.bpp != 32 || !framebuffer.is_rgb() {
-            fail("framebuffer is not 32-bit RGB");
-        }
-        if width < 400 || height < 240 || width > 16_384 || height > 16_384 {
-            fail("framebuffer dimensions are outside the X0 bounds");
-        }
-        if !framebuffer.pitch.is_multiple_of(4) || stride < width || address.is_null() {
-            fail("framebuffer memory layout is invalid");
-        }
-        let navy = framebuffer.rgb(11, 16, 32);
-        let blue = framebuffer.rgb(36, 53, 88);
-        let teal = framebuffer.rgb(17, 156, 139);
-        let white = framebuffer.rgb(238, 242, 255);
-        let muted = framebuffer.rgb(151, 163, 190);
-
-        for y in 0..height {
-            let band = if y < height / 7 {
-                blue
-            } else if y < height * 6 / 7 {
-                navy
-            } else {
-                teal
-            };
-            for x in 0..width {
-                let accent = if x < width / 64 || x >= width - width / 64 {
-                    teal
-                } else {
-                    band
+    fn interactive_shell(mut shell: Shell) -> ! {
+        let mut decoder = Decoder::new();
+        let mut input = [0_u8; INPUT_BYTES];
+        let mut length = 0_usize;
+        loop {
+            while let Some(scancode) = keyboard::pop_scancode() {
+                let Some(key) = decoder.feed(scancode) else {
+                    continue;
                 };
-                unsafe {
-                    write_volatile(address.add(y * stride + x), accent);
-                }
-            }
-        }
-
-        let scale = (width / 220).clamp(2, 5);
-        let left = width / 12;
-        let first_line = height / 3;
-        draw_text(
-            address,
-            stride,
-            left,
-            first_line,
-            scale,
-            white,
-            "REVERSIBLE WORLD MACHINE",
-        );
-        draw_text(
-            address,
-            stride,
-            left,
-            first_line + scale * 12,
-            scale,
-            teal,
-            "BOOTABLE X86_64 KERNEL",
-        );
-        draw_text(
-            address,
-            stride,
-            left,
-            first_line + scale * 24,
-            scale,
-            muted,
-            "BIOS / UEFI / FRAMEBUFFER",
-        );
-        draw_text(
-            address,
-            stride,
-            left,
-            first_line + scale * 40,
-            scale,
-            white,
-            "MILESTONE X0 READY",
-        );
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn draw_text(
-        address: *mut u32,
-        stride: usize,
-        left: usize,
-        top: usize,
-        scale: usize,
-        color: u32,
-        text: &str,
-    ) {
-        let mut cursor = left;
-        for character in text.bytes() {
-            let glyph = glyph(character);
-            for (row, bits) in glyph.into_iter().enumerate() {
-                for column in 0..5 {
-                    if bits & (1 << (4 - column)) == 0 {
-                        continue;
+                match key {
+                    Key::Character(byte) if length < input.len() => {
+                        input[length] = byte;
+                        length += 1;
+                        kprint!("{}", byte as char);
                     }
-                    for pixel_y in 0..scale {
-                        for pixel_x in 0..scale {
-                            unsafe {
-                                write_volatile(
-                                    address.add(
-                                        (top + row * scale + pixel_y) * stride
-                                            + cursor
-                                            + column * scale
-                                            + pixel_x,
-                                    ),
-                                    color,
-                                );
+                    Key::Character(_) => {}
+                    Key::Backspace if length != 0 => {
+                        length -= 1;
+                        kprint!("\u{8}");
+                    }
+                    Key::Backspace => {}
+                    Key::Enter => {
+                        kprintln!();
+                        match shell.execute(&input[..length], &mut KernelOutput) {
+                            Action::Continue => {}
+                            Action::Clear => {
+                                CONSOLE.with(FramebufferConsole::clear_content);
+                                shell.banner(&mut KernelOutput);
+                            }
+                            Action::Shutdown => {
+                                kprintln!("System halted. On hardware, power off safely.");
+                                shutdown(0x10);
                             }
                         }
+                        input.fill(0);
+                        length = 0;
+                        shell.prompt(&mut KernelOutput);
                     }
                 }
             }
-            cursor += scale * 6;
-        }
-    }
-
-    fn glyph(character: u8) -> [u8; 7] {
-        match character {
-            b'A' => [0x0e, 0x11, 0x11, 0x1f, 0x11, 0x11, 0x11],
-            b'B' => [0x1e, 0x11, 0x11, 0x1e, 0x11, 0x11, 0x1e],
-            b'C' => [0x0f, 0x10, 0x10, 0x10, 0x10, 0x10, 0x0f],
-            b'D' => [0x1e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1e],
-            b'E' => [0x1f, 0x10, 0x10, 0x1e, 0x10, 0x10, 0x1f],
-            b'F' => [0x1f, 0x10, 0x10, 0x1e, 0x10, 0x10, 0x10],
-            b'I' => [0x1f, 0x04, 0x04, 0x04, 0x04, 0x04, 0x1f],
-            b'K' => [0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11],
-            b'L' => [0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1f],
-            b'M' => [0x11, 0x1b, 0x15, 0x15, 0x11, 0x11, 0x11],
-            b'N' => [0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11],
-            b'O' => [0x0e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e],
-            b'R' => [0x1e, 0x11, 0x11, 0x1e, 0x14, 0x12, 0x11],
-            b'S' => [0x0f, 0x10, 0x10, 0x0e, 0x01, 0x01, 0x1e],
-            b'T' => [0x1f, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04],
-            b'U' => [0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e],
-            b'V' => [0x11, 0x11, 0x11, 0x11, 0x11, 0x0a, 0x04],
-            b'W' => [0x11, 0x11, 0x11, 0x15, 0x15, 0x15, 0x0a],
-            b'X' => [0x11, 0x11, 0x0a, 0x04, 0x0a, 0x11, 0x11],
-            b'Y' => [0x11, 0x11, 0x0a, 0x04, 0x04, 0x04, 0x04],
-            b'0' => [0x0e, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0e],
-            b'4' => [0x02, 0x06, 0x0a, 0x12, 0x1f, 0x02, 0x02],
-            b'6' => [0x06, 0x08, 0x10, 0x1e, 0x11, 0x11, 0x0e],
-            b'8' => [0x0e, 0x11, 0x11, 0x0e, 0x11, 0x11, 0x0e],
-            b'_' => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1f],
-            b'/' => [0x01, 0x02, 0x02, 0x04, 0x08, 0x08, 0x10],
-            b' ' => [0; 7],
-            _ => [0x1f, 0x01, 0x02, 0x04, 0x00, 0x04, 0x00],
+            interrupts::wait();
         }
     }
 
@@ -272,24 +290,32 @@ mod kernel {
     fn shutdown(code: u8) -> ! {
         unsafe { outb(QEMU_DEBUG_EXIT, code) };
         loop {
-            unsafe { asm!("hlt") };
+            unsafe { asm!("cli; hlt") };
         }
     }
 
+    fn pass(condition: bool) -> &'static str {
+        if condition { "PASS" } else { "FAIL" }
+    }
+
     unsafe fn outb(port: u16, value: u8) {
-        unsafe { asm!("out dx, al", in("dx") port, in("al") value) };
+        unsafe {
+            asm!("out dx, al", in("dx") port, in("al") value, options(nomem, nostack));
+        }
     }
 
     unsafe fn inb(port: u16) -> u8 {
         let value;
-        unsafe { asm!("in al, dx", in("dx") port, out("al") value) };
+        unsafe {
+            asm!("in al, dx", in("dx") port, out("al") value, options(nomem, nostack));
+        }
         value
     }
 
     #[panic_handler]
     fn panic(info: &PanicInfo<'_>) -> ! {
         serial_println!("[panic] {info}");
-        serial_println!("RWM-X86-X0 FAIL");
+        serial_println!("RWM-X86-X1 FAIL");
         shutdown(0x12)
     }
 }

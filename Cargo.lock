@@ -373,6 +373,9 @@ version = "0.1.0"
 [[package]]
 name = "world-kernel-x86"
 version = "0.1.0"
+dependencies = [
+ "world-fs",
+]
 
 [[package]]
 name = "world-sandbox"

@@ -14,16 +14,20 @@ From the repository root:
 
 ```text
 npm ci
-npm run gate:x0:x86
+npm run gate:x1:x86
 ```
 
-The command builds `dist/x86_64/rwm-x86_64.img`, boots a fresh copy through
-legacy BIOS, boots another through UEFI, and requires both executions to:
+The command builds `dist/x86_64/rwm-x86_64.img`, boots through legacy BIOS and
+UEFI in self-test mode, then boots both paths again in interactive mode. It
+requires the executions to:
 
 1. enter this repository's freestanding Rust `_start`;
 2. receive and paint a 32-bit linear framebuffer;
-3. print `RWM-X86-X0 PASS`;
-4. exit QEMU through the test-only debug device.
+3. validate the keyboard decoder, copy-on-write snapshot isolation, and
+   read-only capability denial;
+4. accept QEMU-injected PS/2 keys through the real I/O APIC IRQ1 handler;
+5. execute `cap` and `shutdown` in the shell;
+6. exit QEMU through the test-only debug device.
 
 If EDK2 is installed somewhere unusual, set both `RWM_UEFI_CODE` and
 `RWM_UEFI_VARS` to its code and variable-template files.
@@ -39,8 +43,11 @@ The first command opens the BIOS path and the second opens the UEFI path. The
 colored title screen is written pixel by pixel by the kernel after firmware
 and bootloader handoff. Close the QEMU window or press Ctrl-C to stop it.
 
-The current X0 screen is a boot proof, not yet an interactive desktop. Keyboard
-input, the shell, WorldFS, and networking are the next milestones.
+The current X1 screen is an interactive text workspace rather than a desktop.
+Type `help`, then try `ls`, `cat /readme`, `snapshot`,
+`write /notes hello`, and `revert 0`. The current WorldFS is copy-on-write and
+capability-scoped but memory-resident; durable reboot recovery and networking
+remain later milestones.
 
 ## Write the image to a USB drive
 
@@ -75,6 +82,8 @@ sudo dd if=dist/x86_64/rwm-x86_64.img of=/dev/sdX bs=4M status=progress conv=fsy
 ```
 
 For the current unsigned image, disable Secure Boot. Select the USB drive in
-the firmware boot menu. X0 should show the same title screen as QEMU and then
-remain halted. A successful boot does not yet imply that the laptop's
-keyboard, disk controller, or network adapter is supported.
+the firmware boot menu. X1 should show the same shell as QEMU. The declared
+physical input profile is a legacy PS/2-compatible keyboard path; many laptop
+firmwares emulate this for built-in keyboards, but it is not yet broad
+hardware evidence. A successful boot does not imply that the laptop's storage
+controller, USB keyboard, or network adapter is supported.

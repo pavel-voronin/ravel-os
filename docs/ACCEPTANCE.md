@@ -142,6 +142,19 @@ retroactively relabel any independent FAIL or weaken the release invariants.
 - The image records the source, kernel, bootloader, and SHA-256 identities.
 - The FAT32 boot volume is explicitly not claimed as WorldFS.
 
+### X1 interactive capability shell
+
+- BIOS and UEFI boots initialize an IDT, local APIC, I/O APIC, and PS/2
+  keyboard IRQ1 path.
+- The automated gate injects real keyboard events, executes shell commands,
+  and reaches controlled shutdown through both firmware paths.
+- A scrolling framebuffer console shows the same shell facts as COM1.
+- Shell filesystem operations require an explicit WorldFS capability.
+- A write creates a new immutable root while a retained old capability reads
+  the unchanged old snapshot.
+- A read-only capability cannot write, and the denial is visible and tested.
+- The memory-resident WorldFS preview is not described as reboot-durable.
+
 ### Extension completion
 
 - An interrupt-driven keyboard and framebuffer console support an interactive

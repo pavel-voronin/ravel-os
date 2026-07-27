@@ -4,7 +4,11 @@
 //! kernel to a nightly-only convenience crate. The layouts and identifiers are
 //! part of the Limine boot protocol; no bootloader implementation lives here.
 
-use core::{cell::UnsafeCell, ptr};
+use core::{
+    cell::UnsafeCell,
+    ffi::{CStr, c_char},
+    ptr,
+};
 
 const COMMON_MAGIC: [u64; 2] = [0xc7b1_dd30_df4c_8b88, 0x0a82_e883_a194_f07b];
 
@@ -73,6 +77,137 @@ impl FramebufferRequest {
     pub fn get_response(&self) -> Option<&'static FramebufferResponse> {
         unsafe { self.response.get().read_volatile().as_ref() }
     }
+}
+
+#[repr(C)]
+pub struct ExecutableCmdlineRequest {
+    magic: [u64; 2],
+    id: [u64; 2],
+    revision: u64,
+    response: UnsafeCell<*mut ExecutableCmdlineResponse>,
+}
+
+unsafe impl Sync for ExecutableCmdlineRequest {}
+
+impl ExecutableCmdlineRequest {
+    pub const fn new() -> Self {
+        Self {
+            magic: COMMON_MAGIC,
+            id: [0x4b16_1536_e598_651e, 0xb390_ad4a_2f1f_303a],
+            revision: 0,
+            response: UnsafeCell::new(ptr::null_mut()),
+        }
+    }
+
+    pub fn get_response(&self) -> Option<&'static ExecutableCmdlineResponse> {
+        unsafe { self.response.get().read_volatile().as_ref() }
+    }
+}
+
+#[repr(C)]
+pub struct ExecutableCmdlineResponse {
+    _revision: u64,
+    cmdline: *const c_char,
+}
+
+impl ExecutableCmdlineResponse {
+    pub fn cmdline(&self) -> Option<&'static str> {
+        if self.cmdline.is_null() {
+            return None;
+        }
+        unsafe { CStr::from_ptr(self.cmdline).to_str().ok() }
+    }
+}
+
+#[repr(C)]
+pub struct StackSizeRequest {
+    magic: [u64; 2],
+    id: [u64; 2],
+    revision: u64,
+    response: UnsafeCell<*mut StackSizeResponse>,
+    stack_size: u64,
+}
+
+unsafe impl Sync for StackSizeRequest {}
+
+impl StackSizeRequest {
+    pub const fn new(stack_size: u64) -> Self {
+        Self {
+            magic: COMMON_MAGIC,
+            id: [0x224e_f046_0a8e_8926, 0xe1cb_0fc2_5f46_ea3d],
+            revision: 0,
+            response: UnsafeCell::new(ptr::null_mut()),
+            stack_size,
+        }
+    }
+}
+
+#[repr(C)]
+pub struct StackSizeResponse {
+    _revision: u64,
+}
+
+#[repr(C)]
+pub struct HhdmRequest {
+    magic: [u64; 2],
+    id: [u64; 2],
+    revision: u64,
+    response: UnsafeCell<*mut HhdmResponse>,
+}
+
+unsafe impl Sync for HhdmRequest {}
+
+impl HhdmRequest {
+    pub const fn new() -> Self {
+        Self {
+            magic: COMMON_MAGIC,
+            id: [0x48dc_f1cb_8ad2_b852, 0x6398_4e95_9a98_244b],
+            revision: 0,
+            response: UnsafeCell::new(ptr::null_mut()),
+        }
+    }
+
+    pub fn get_response(&self) -> Option<&'static HhdmResponse> {
+        unsafe { self.response.get().read_volatile().as_ref() }
+    }
+}
+
+#[repr(C)]
+pub struct HhdmResponse {
+    _revision: u64,
+    pub offset: u64,
+}
+
+#[repr(C)]
+pub struct ExecutableAddressRequest {
+    magic: [u64; 2],
+    id: [u64; 2],
+    revision: u64,
+    response: UnsafeCell<*mut ExecutableAddressResponse>,
+}
+
+unsafe impl Sync for ExecutableAddressRequest {}
+
+impl ExecutableAddressRequest {
+    pub const fn new() -> Self {
+        Self {
+            magic: COMMON_MAGIC,
+            id: [0x71ba_7686_3cc5_5f63, 0xb264_4a48_c516_a487],
+            revision: 0,
+            response: UnsafeCell::new(ptr::null_mut()),
+        }
+    }
+
+    pub fn get_response(&self) -> Option<&'static ExecutableAddressResponse> {
+        unsafe { self.response.get().read_volatile().as_ref() }
+    }
+}
+
+#[repr(C)]
+pub struct ExecutableAddressResponse {
+    _revision: u64,
+    pub physical_base: u64,
+    pub virtual_base: u64,
 }
 
 #[repr(C)]

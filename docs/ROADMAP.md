@@ -271,6 +271,14 @@ laptop profile.
 The detailed platform boundary, non-claims, and acceptance sequence are in
 `docs/X86_64_PLATFORM.md`.
 
+Current X1 result: the raw BIOS/UEFI image opens a scrolling framebuffer
+console, routes QEMU PS/2 keys through a programmed I/O APIC IRQ1 entry, and
+runs a capability-oriented shell. The shell exposes a bounded memory-resident
+WorldFS with immutable content hashes, copy-on-write roots, retained snapshots,
+and non-amplifying rights. `npm run gate:x1:x86` proves self-test and actual
+injected-key paths under both firmware modes. Durable x86 block publication is
+the X2 entry condition, not an X1 claim.
+
 ## Delivery discipline
 
 Each milestone follows the same order:

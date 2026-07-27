@@ -83,13 +83,21 @@ emits a machine-checked serial result.
 ### X1 — Interrupts, input, and capability shell
 
 Value: type commands into the kernel without granting programs ambient access.
-Add GDT/IDT, exceptions, timer, PS/2 keyboard for the first physical profile,
-a framebuffer console, and a shell whose handles name explicit services.
+Add an IDT, local and I/O APIC setup, PS/2 keyboard IRQ for the first physical
+profile, a scrolling framebuffer console, and a shell whose handles name
+explicit services.
 
-### X2 — WorldFS
+Current result: the image boots to a graphical shell with `help`, `about`,
+`ls`, `cat`, `write`, `snapshot`, `snapshots`, `revert`, `cap`, `readonly`,
+`clear`, and `shutdown`. QEMU injects real PS/2 key events through IRQ1 under
+both BIOS and UEFI; the gate types `cap`, checks the rights output, types
+`shutdown`, and requires the controlled exit. The shell hosts the bounded
+memory-resident WorldFS preview described in `docs/WORLDFS.md`.
 
-Value: inspect and change durable worlds using filesystem-like operations.
-Build a copy-on-write object namespace over the existing immutable records and
+### X2 — Durable WorldFS
+
+Value: preserve the already interactive WorldFS across real reboots. Encode
+its copy-on-write object namespace over the existing immutable records and
 double-head publication model. Paths are names inside a world snapshot, not
 global authority; open handles carry rights. Power-loss tests must preserve
 the exact before-or-after recovery property.
