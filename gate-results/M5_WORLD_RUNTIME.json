@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "gate": "M5-WORLD-RUNTIME",
+  "status": "NOT RUN",
+  "independentAudit": false,
+  "commit": null,
+  "note": "This placeholder is replaced only by npm run gate:m5 from the clean M5 source candidate."
+}
