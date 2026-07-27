@@ -8,6 +8,8 @@ fn main() {
 
 #[cfg(target_arch = "riscv64")]
 mod kernel {
+    mod virtio_block;
+
     use core::{
         arch::{asm, global_asm},
         cell::UnsafeCell,
@@ -16,10 +18,16 @@ mod kernel {
         ptr::{copy_nonoverlapping, read_volatile, write_bytes, write_volatile},
         sync::atomic::{AtomicBool, AtomicUsize, Ordering},
     };
+    use world_durable::{
+        Branch, DurableState, ExternalOutcome, Recovered, execute_publication, plan_publication,
+        recover,
+    };
     use world_kernel_core::{
         CapabilityError, CapabilitySystem, Handle, ObjectId, ObjectKind, Rights,
     };
     use world_user_runtime::{EXPECTED_OBSERVATION, TRACE_MARKER, WorldTrace, run_guided_world};
+
+    use self::virtio_block::VirtioBlock;
 
     const UART_BASE: usize = 0x1000_0000;
     const UART_THR: usize = 0;
@@ -507,7 +515,13 @@ mod kernel {
 
         run_capability_ipc_demo(capability_demo);
 
-        run_world_runtime_demo();
+        let world_trace = run_world_runtime_demo();
+
+        match VirtioBlock::probe() {
+            Ok(Some(mut disk)) => run_durable_demo(&mut disk, world_trace),
+            Ok(None) => {}
+            Err(message) => durable_fail(message),
+        }
 
         kprintln!("[shutdown] controlled QEMU finisher");
         kprintln!("RWM-M5 PASS");
@@ -775,7 +789,7 @@ mod kernel {
         kprintln!("[revocation] budget 3 changed nothing; budget 4 removed 4 descendants");
     }
 
-    fn run_world_runtime_demo() {
+    fn run_world_runtime_demo() -> WorldTrace {
         let capabilities = CAPABILITIES.with(|system| {
             let root = cap_ok(
                 system.bootstrap(
@@ -853,6 +867,173 @@ mod kernel {
         kprintln!("[frontier] branch A claimed position 1; stale branch B was denied");
         kprintln!("[intent] reversible intent 350 recorded; no external adapter called");
         kprintln!("[explain] state 42 <- observation 35 <- parent state 7");
+        trace
+    }
+
+    fn run_durable_demo(disk: &mut VirtioBlock, trace: WorldTrace) -> ! {
+        kprintln!("[storage] virtio block device accepted durable read/write/flush");
+        let current = durable_ok(recover(disk), "cannot recover durable heads");
+        match current {
+            None => first_durable_boot(disk, trace),
+            Some(recovered) if recovered.generation == 1 => {
+                second_durable_boot(disk, trace, recovered)
+            }
+            Some(recovered)
+                if recovered.generation == 3
+                    && recovered.state.outcome == ExternalOutcome::Ambiguous =>
+            {
+                kprintln!("[recovery] generation 3 restored the terminal ambiguous outcome");
+                kprintln!("[ambiguity] automatic retry remains forbidden after another reboot");
+                kprintln!("[shutdown] controlled QEMU finisher");
+                kprintln!("RWM-M6 PASS");
+                shutdown(FINISHER_PASS)
+            }
+            Some(_) => durable_fail("unexpected durable generation or state"),
+        }
+    }
+
+    fn first_durable_boot(disk: &mut VirtioBlock, trace: WorldTrace) -> ! {
+        kprintln!("[recovery] empty disk has no published world; initialization is explicit");
+        let snapshot = DurableState::from_trace(trace);
+        let first_plan = durable_ok(
+            plan_publication(None, None, snapshot),
+            "cannot plan initial snapshot",
+        );
+        durable_ok(
+            execute_publication(disk, &first_plan),
+            "cannot publish initial snapshot",
+        );
+        let first = durable_recovered(disk, "initial snapshot did not recover");
+        require(
+            first.generation == 0 && first.state == snapshot,
+            "initial durable snapshot mismatch",
+        );
+        kprintln!("[snapshot] immutable generation 0 recorded complete world state 42");
+
+        let claimed = durable_ok(
+            first.state.claim_frontier(Branch::A),
+            "branch A cannot claim the durable frontier",
+        );
+        require(
+            first.state.claim_frontier(Branch::B).is_ok(),
+            "forked branch B cannot form its competing proposal",
+        );
+        let claim_plan = durable_ok(
+            plan_publication(Some(first), Some(first.state), claimed),
+            "cannot plan frontier publication",
+        );
+        durable_ok(
+            execute_publication(disk, &claim_plan),
+            "cannot publish frontier claim",
+        );
+        let winner = durable_recovered(disk, "frontier claim did not recover");
+        require(
+            winner.generation == 1
+                && winner.state.claim_owner == Some(Branch::A)
+                && plan_publication(
+                    Some(winner),
+                    Some(first.state),
+                    durable_ok(
+                        first.state.claim_frontier(Branch::B),
+                        "cannot reconstruct branch B proposal",
+                    ),
+                )
+                .is_err(),
+            "competing branch reused a claimed frontier",
+        );
+        kprintln!("[frontier] durable branch A won position 1; stale branch B is rejected");
+        kprintln!("[reboot] generation 1 flushed; the next boot must recover it");
+        kprintln!("[shutdown] controlled QEMU finisher");
+        kprintln!("RWM-M6 BOOT1 PASS");
+        shutdown(FINISHER_PASS)
+    }
+
+    fn second_durable_boot(disk: &mut VirtioBlock, trace: WorldTrace, recovered: Recovered) -> ! {
+        require(
+            recovered.state.state_after == trace.state_after as u64
+                && recovered.state.claim_owner == Some(Branch::A)
+                && !recovered.state.dispatch_started,
+            "reboot did not restore the claimed world",
+        );
+        kprintln!("[recovery] generation 1 restored state 42 and branch A's frontier claim");
+
+        let started = durable_ok(
+            recovered.state.start_dispatch(Branch::A),
+            "cannot start external dispatch",
+        );
+        require(
+            !recovered.state.adapter_call_authorized(Branch::A),
+            "adapter was authorized before DispatchStarted",
+        );
+        let dispatch_plan = durable_ok(
+            plan_publication(Some(recovered), Some(recovered.state), started),
+            "cannot plan DispatchStarted",
+        );
+        durable_ok(
+            execute_publication(disk, &dispatch_plan),
+            "cannot publish DispatchStarted",
+        );
+        let durable_dispatch = durable_recovered(disk, "DispatchStarted did not recover");
+        require(
+            durable_dispatch.generation == 2
+                && durable_dispatch.state.adapter_call_authorized(Branch::A),
+            "adapter was not authorized by durable DispatchStarted",
+        );
+        kprintln!("[dispatch] generation 2 flushed before the simulated adapter call");
+
+        let ambiguous = durable_ok(
+            durable_dispatch
+                .state
+                .record_outcome(Branch::A, ExternalOutcome::Ambiguous),
+            "cannot record ambiguous adapter outcome",
+        );
+        let outcome_plan = durable_ok(
+            plan_publication(
+                Some(durable_dispatch),
+                Some(durable_dispatch.state),
+                ambiguous,
+            ),
+            "cannot plan ambiguous outcome",
+        );
+        durable_ok(
+            execute_publication(disk, &outcome_plan),
+            "cannot publish ambiguous outcome",
+        );
+        let terminal = durable_recovered(disk, "ambiguous outcome did not recover");
+        require(
+            terminal.generation == 3
+                && terminal.state.outcome == ExternalOutcome::Ambiguous
+                && !terminal.state.adapter_call_authorized(Branch::A),
+            "ambiguous outcome remained retryable",
+        );
+        kprintln!("[adapter] simulated external result was ambiguous, not guessed");
+        kprintln!("[ambiguity] generation 3 forbids automatic retry after uncertainty");
+        kprintln!("[shutdown] controlled QEMU finisher");
+        kprintln!("RWM-M6 PASS");
+        shutdown(FINISHER_PASS)
+    }
+
+    fn durable_recovered(disk: &mut VirtioBlock, message: &str) -> Recovered {
+        match durable_ok(recover(disk), message) {
+            Some(recovered) => recovered,
+            None => durable_fail(message),
+        }
+    }
+
+    fn durable_ok<T>(result: Result<T, world_durable::Error>, message: &str) -> T {
+        match result {
+            Ok(value) => value,
+            Err(error) => {
+                kprintln!("[durability] {message}: {error:?}");
+                durable_fail(message)
+            }
+        }
+    }
+
+    fn durable_fail(message: &str) -> ! {
+        kprintln!("[durability] FAIL: {message}");
+        kprintln!("RWM-M6 FAIL");
+        shutdown(FINISHER_FAIL)
     }
 
     fn cap_ok<T>(result: Result<T, CapabilityError>, message: &str) -> T {

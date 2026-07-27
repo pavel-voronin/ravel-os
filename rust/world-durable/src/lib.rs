@@ -241,12 +241,12 @@ pub enum Error {
 }
 
 pub trait BlockDevice {
-    fn read_sector(&self, sector: u64, bytes: &mut [u8; SECTOR_SIZE]) -> Result<(), Error>;
+    fn read_sector(&mut self, sector: u64, bytes: &mut [u8; SECTOR_SIZE]) -> Result<(), Error>;
     fn write_sector(&mut self, sector: u64, bytes: &[u8; SECTOR_SIZE]) -> Result<(), Error>;
     fn flush(&mut self) -> Result<(), Error>;
 }
 
-pub fn recover(device: &impl BlockDevice) -> Result<Option<Recovered>, Error> {
+pub fn recover(device: &mut impl BlockDevice) -> Result<Option<Recovered>, Error> {
     let a = read_candidate(device, HEAD_A_SECTOR, Branch::A);
     let b = read_candidate(device, HEAD_B_SECTOR, Branch::B);
 
@@ -348,7 +348,7 @@ pub fn execute_publication_prefix(
 }
 
 fn read_candidate(
-    device: &impl BlockDevice,
+    device: &mut impl BlockDevice,
     head_sector: u64,
     expected_slot: Branch,
 ) -> Result<Recovered, Error> {
@@ -543,7 +543,7 @@ mod tests {
     }
 
     impl BlockDevice for MemoryDisk {
-        fn read_sector(&self, sector: u64, bytes: &mut [u8; SECTOR_SIZE]) -> Result<(), Error> {
+        fn read_sector(&mut self, sector: u64, bytes: &mut [u8; SECTOR_SIZE]) -> Result<(), Error> {
             *bytes = *self.volatile.get(sector as usize).ok_or(Error::Io)?;
             Ok(())
         }
@@ -581,7 +581,7 @@ mod tests {
             let mut crashed = baseline.clone();
             execute_publication_prefix(&mut crashed, &plan, completed_steps).unwrap();
             crashed.crash();
-            let recovered = recover(&crashed).unwrap().unwrap();
+            let recovered = recover(&mut crashed).unwrap().unwrap();
             let expected = if completed_steps < 4 {
                 first.state
             } else {
@@ -600,7 +600,7 @@ mod tests {
         assert_eq!(second.slot, Branch::B);
 
         disk.corrupt_stable_byte(HEAD_B_SECTOR, HEAD_CHECKSUM_OFFSET);
-        let recovered = recover(&disk).unwrap().unwrap();
+        let recovered = recover(&mut disk).unwrap().unwrap();
         assert_eq!(recovered.generation, first.generation);
         assert_eq!(recovered.state, first.state);
     }

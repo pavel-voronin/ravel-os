@@ -354,6 +354,7 @@ dependencies = [
 name = "world-kernel"
 version = "0.0.0"
 dependencies = [
+ "world-durable",
  "world-kernel-core",
  "world-user-runtime",
 ]
