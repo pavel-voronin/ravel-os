@@ -19,6 +19,7 @@ const build = spawnSync(
   "cargo",
   [
     "build",
+    "--locked",
     "-p",
     "world-wasm",
     "--target",

@@ -6,7 +6,7 @@ const runs: string[] = [];
 for (let index = 0; index < 3; index += 1) {
   const result = spawnSync(
     "cargo",
-    ["run", "-q", "-p", "world-sandbox-demo"],
+    ["run", "--locked", "-q", "-p", "world-sandbox-demo"],
     {
       cwd: process.cwd(),
       encoding: "utf8",

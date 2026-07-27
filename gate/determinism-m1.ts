@@ -4,10 +4,14 @@ import { spawnSync } from "node:child_process";
 
 const runs: string[] = [];
 for (let index = 0; index < 3; index += 1) {
-  const result = spawnSync("cargo", ["run", "-q", "-p", "world-demo"], {
-    cwd: process.cwd(),
-    encoding: "utf8",
-  });
+  const result = spawnSync(
+    "cargo",
+    ["run", "--locked", "-q", "-p", "world-demo"],
+    {
+      cwd: process.cwd(),
+      encoding: "utf8",
+    },
+  );
   if (result.status !== 0) {
     process.stderr.write(result.stderr);
     throw new Error(`world-demo run ${index + 1} failed`);

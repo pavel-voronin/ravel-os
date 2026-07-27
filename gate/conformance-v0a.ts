@@ -17,7 +17,7 @@ run(process.execPath, [
   "--experimental-strip-types",
   "tests/conformance.test.ts",
 ]);
-run("cargo", ["test", "-q", "-p", "world-core", "conformance_"]);
+run("cargo", ["test", "--locked", "-q", "-p", "world-core", "conformance_"]);
 
 const fixture = JSON.parse(
   readFileSync(

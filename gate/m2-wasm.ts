@@ -11,6 +11,7 @@ execFileSync(
   "cargo",
   [
     "build",
+    "--locked",
     "-p",
     "world-wasm",
     "--target",

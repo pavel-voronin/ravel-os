@@ -340,7 +340,6 @@ name = "world-demo"
 version = "0.0.0"
 dependencies = [
  "world-core",
- "world-sandbox",
 ]
 
 [[package]]

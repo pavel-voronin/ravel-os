@@ -50,7 +50,8 @@ function run(
 }
 
 const commit = git("rev-parse", "HEAD");
-const cleanAtStart = git("status", "--porcelain").length === 0;
+const initialSourceStatus = git("status", "--porcelain");
+const cleanAtStart = initialSourceStatus.length === 0;
 const allowDirty = process.env.M2_ALLOW_DIRTY === "1";
 const commands = [
   ["npm-ci", "npm", ["ci"]],
@@ -64,6 +65,8 @@ const results = commands.map(([name, command, args]) =>
 );
 
 const commandPass = results.every((result) => result.exitCode === 0);
+const sourceRemainedUnchanged =
+  git("status", "--porcelain") === initialSourceStatus;
 const determinismPass =
   results
     .find((result) => result.name === "determinism")
@@ -92,6 +95,7 @@ const status =
   determinismPass &&
   wasmPass &&
   demoPass &&
+  sourceRemainedUnchanged &&
   (cleanAtStart || allowDirty)
     ? "PASS"
     : "FAIL";
@@ -103,6 +107,7 @@ const gateResult = {
   independentAudit: false,
   commit,
   cleanAtStart,
+  sourceRemainedUnchanged,
   dirtyOverrideUsed: !cleanAtStart && allowDirty,
   tools: {
     node: process.version,
@@ -142,5 +147,8 @@ if (!cleanAtStart) {
   console.log(
     `Initial worktree: DIRTY${allowDirty ? " (development override)" : ""}`,
   );
+}
+if (!sourceRemainedUnchanged) {
+  console.log("Source after commands: CHANGED");
 }
 if (status !== "PASS") process.exitCode = 1;

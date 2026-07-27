@@ -65,6 +65,7 @@ function buildBrowserModule() {
     "cargo",
     [
       "build",
+      "--locked",
       "-p",
       "world-wasm",
       "--target",
