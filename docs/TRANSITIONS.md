@@ -23,6 +23,11 @@ record_effect_outcome
 declare_external_evidence
 ```
 
+Every public command is validated against its exact runtime variant before
+dispatch. `kind` and every operand must be own enumerable data properties;
+unknown, missing, inherited, accessor, or extra fields are rejected without
+state change. Prototype-chain values are not commands.
+
 Storage writes, flushes, crashes, and recovery are deliberately absent. They
 belong to the refinement model described in `STORAGE_MODEL.md`.
 

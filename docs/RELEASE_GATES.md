@@ -48,6 +48,13 @@ Audit history:
   `ADVERSARIAL AUDIT FAIL` with three blockers.
 - Remediation requires claim-owner lifecycle authorization, a strict runtime
   JSON domain, intrinsic trusted actor fuel, and fresh adversarial re-review.
+- The first re-review of repaired candidate `29be2f4` returned
+  `ADVERSARIAL RE-REVIEW FAIL`: inherited prototype properties changed
+  byte-identical semantics, while publication and recovery admitted malformed
+  or invariant-invalid roots.
+- Further remediation requires own-property semantic reads, exact runtime
+  command/state/head/root schemas, validation at publication and recovery, a
+  new clean self-gate, and another fresh independent re-review.
 - A later self-gate does not erase or relabel the failed audit.
 
 The machine-readable result is written to:

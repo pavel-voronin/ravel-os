@@ -20,6 +20,11 @@ properties, and non-plain prototypes. Rejection happens before semantic state
 changes. Canonical object keys are sorted; no non-JSON value is silently
 coerced to `null` or omitted.
 
+Only own enumerable data properties are semantic fields. Inherited properties
+are never command discriminants, actor-message fields, record-map entries, or
+runtime operands. Changing `Object.prototype` therefore cannot change the
+meaning of byte-identical canonical JSON.
+
 ## System
 
 ```text
@@ -36,6 +41,14 @@ SystemState
 `World.externalCursor` is the latest frontier incorporated by that world.
 Several worlds may have the same cursor, but only one can claim the next
 position using compare-and-swap.
+
+`SystemState` has an exact runtime schema in addition to its TypeScript
+interface. Every listed top-level field must be an own field; map positions
+must be plain objects rather than arrays; every map key must equal the
+embedded record identifier; nested variants have exact discriminants and
+fields; and counters, logical time, generations, and frontier positions are
+non-negative safe integers. A canonical JSON object with a different shape is
+not a `SystemState`.
 
 ## World-local state
 

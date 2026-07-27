@@ -17,15 +17,24 @@ cursor in one logical transition.
 ## Assumptions
 
 - Records are immutable.
-- Every record contains a valid canonical JSON system root.
 - Writes may be lost before flush.
 - Flushed records do not change in place.
+- Publication validates the exact `SystemState` runtime schema and all logical
+  invariants before constructing any storage microstep.
 - A candidate system root is written and flushed before head publication.
 - `SystemHead` uses two independently checksummed generation slots.
-- Installing one slot is atomic; a torn or invalid slot is ignored.
-- Recovery selects the valid highest-generation slot whose root exists.
-- Recovery recomputes the canonical root hash and ignores roots that are
-  non-JSON, missing, corrupt, or mismatched.
+- A valid `SystemHead` is an exact object with own data fields `slot`,
+  `generation`, `rootHash`, and `checksum`; the slot is `A` or `B`, generation
+  is a non-negative safe integer, hashes have their required lowercase
+  hexadecimal widths, and the checksum recomputes exactly.
+- Installing one slot is atomic; a torn, malformed, non-finite, or invalid slot
+  is ignored without trying to interpret its root.
+- Recovery selects the valid highest-generation slot whose own root record
+  exists and has the exact `{hash, state}` schema.
+- Recovery recomputes the canonical root hash, validates the complete
+  `SystemState` runtime schema, runs all logical invariants, and ignores roots
+  that are non-JSON, malformed, invariant-invalid, missing, corrupt, or
+  mismatched.
 - Records unreachable from the recovered head are garbage.
 - An external adapter is called only after durable `DispatchStarted`.
 
@@ -37,6 +46,11 @@ FlushRecord
 WriteHead(inactive slot, generation + 1, root hash, checksum)
 FlushHeadAtomically
 ```
+
+The plan exists only if both its before-state and after-state pass full runtime
+shape and logical invariant validation, and the before-state hash equals the
+currently recovered durable head. Invalid logical states fail before
+`WriteRecord`.
 
 A crash clears all unflushed writes. For every prefix of the plan, recovery
 must return either the exact logical before-state or the exact logical

@@ -33,7 +33,11 @@ V0A-HARDENED is accepted only when `npm run gate:v0a`:
     Rust overlap;
 12. rejects non-JSON commands and durable roots without coercion;
 13. rejects per-turn caller fuel while preserving deterministic trusted
-    `OutOfFuel`.
+    `OutOfFuel`;
+14. produces prototype-independent results for byte-identical canonical
+    commands and actor inputs, using only own data properties;
+15. rejects invalid publication states and ignores malformed heads plus
+    schema-invalid or invariant-invalid recovery roots.
 
 The successful self-gate must be followed by a fresh adversarial review before
 M1 expansion resumes.
