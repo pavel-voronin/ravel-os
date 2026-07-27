@@ -189,6 +189,8 @@ state-preserving supervised fault, equivalent forks, one frontier winner,
 stale-branch denial, reversible intent 350, and causal explanation. No
 external adapter is called. `docs/WORLD_RUNTIME.md` states the intentionally
 bounded scalar scope, and `npm run gate:m5` records the clean builder result.
+Source commit `6d8b804cf8794d06daab369e01a4b93bea2a1990` completed that
+clean `SELF-GATE PASS`.
 
 ## M6 — Durable fork/replay and RealityBroker
 

@@ -174,3 +174,9 @@ self-gate; the exact machine result is recorded by `npm run gate:m4`.
 The next implementation milestone is M5: run the portable world runtime in
 user space above kernel IPC, including mailboxes, atomic actor turns,
 supervision, fork, and causal provenance.
+
+That M5 scalar slice now passes its clean self-gate at source commit
+`6d8b804cf8794d06daab369e01a4b93bea2a1990`. The next boundary is M6:
+virtio-backed persistence, crash recovery, reboot/fork/replay, and a
+RealityBroker that keeps irreversible commitment separate from reversible
+world computation.

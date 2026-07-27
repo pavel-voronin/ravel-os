@@ -283,6 +283,12 @@ Required artifacts:
 - `docs/reports/M5_WORLD_RUNTIME_REPORT.md`
 - `gate-results/M5_WORLD_RUNTIME.json`
 
+Candidate history:
+
+- Source commit `6d8b804cf8794d06daab369e01a4b93bea2a1990`
+  completed a clean `SELF-GATE PASS`; evidence remains bounded to the declared
+  scalar in-memory slice.
+
 ## M6 — Persistence and RealityBroker
 
 Entry: the world runtime runs above the kernel capability boundary.
