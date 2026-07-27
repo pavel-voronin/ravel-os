@@ -17,7 +17,10 @@ import {
   worldWithDeliveredMessage,
 } from "../fixtures/v0a.ts";
 import { constructNaiveSplitClaimState } from "../durability/refinement.ts";
-import { initializeStorage } from "../durability/transition-plan.ts";
+import {
+  buildTransitionPlan,
+  initializeStorage,
+} from "../durability/transition-plan.ts";
 import { headChecksum } from "../durability/records.ts";
 import { recover } from "../durability/recovery.ts";
 import {
@@ -204,15 +207,19 @@ function cases(): readonly MutationCase[] {
         const storage = initializeStorage(before);
         const corrupt = structuredClone(before);
         corrupt.worlds.A!.logicalTime += 999;
-        storage.durableRecords.corrupt = { hash: "corrupt", state: corrupt };
+        const declaredHash = hashValue({ mutant: "declared-corrupt-root" });
+        storage.durableRecords[declaredHash] = {
+          hash: declaredHash,
+          state: corrupt,
+        };
         storage.durableHeads.B = {
           slot: "B",
           generation: 99,
-          rootHash: "corrupt",
-          checksum: headChecksum("B", 99, "corrupt"),
+          rootHash: declaredHash,
+          checksum: headChecksum("B", 99, declaredHash),
         };
         assert.equal(canonicalize(recover(storage)), canonicalize(before));
-        const mutantRecovery = storage.durableRecords.corrupt?.state;
+        const mutantRecovery = storage.durableRecords[declaredHash]?.state;
         assert.ok(mutantRecovery);
         assert.notEqual(canonicalize(mutantRecovery), canonicalize(before));
       },
@@ -241,15 +248,16 @@ function cases(): readonly MutationCase[] {
           ...actor.state,
           content: { value: Number.NaN } as never,
         };
-        storage.durableRecords["mutant-non-json-root"] = {
-          hash: "mutant-non-json-root",
+        const declaredHash = hashValue({ mutant: "non-json-root" });
+        storage.durableRecords[declaredHash] = {
+          hash: declaredHash,
           state: corrupt,
         };
         storage.durableHeads.B = {
           slot: "B",
           generation: 99,
-          rootHash: "mutant-non-json-root",
-          checksum: headChecksum("B", 99, "mutant-non-json-root"),
+          rootHash: declaredHash,
+          checksum: headChecksum("B", 99, declaredHash),
         };
         assert.equal(canonicalize(recover(storage)), canonicalize(before));
       },
@@ -435,6 +443,102 @@ function cases(): readonly MutationCase[] {
         if (callerSelected.kind === "Fault") {
           assert.equal(callerSelected.fault.kind, "OutOfFuel");
         }
+      },
+    },
+    {
+      id: "prototype-inherited-discriminant",
+      invariant: 16,
+      wrongImplementation:
+        "Command dispatch reads an inherited kind absent from canonical bytes.",
+      killedBy:
+        "own-data-property command schema and prototype-stability regression",
+      run: () => {
+        const state = worldWithDeliveredMessage("prototype-mutant", {
+          kind: "increment",
+          amount: 1,
+        });
+        const command = {
+          worldId: "W",
+          actorId: "counter",
+        } as never;
+        const before = canonicalize(command);
+        assert.deepEqual(apply(state, command), {
+          kind: "Rejected",
+          reason: "UnknownCommand:undefined",
+        });
+
+        const previous = Object.getOwnPropertyDescriptor(
+          Object.prototype,
+          "kind",
+        );
+        Object.defineProperty(Object.prototype, "kind", {
+          value: "step_actor",
+          enumerable: false,
+          configurable: true,
+        });
+        try {
+          assert.equal(canonicalize(command), before);
+          assert.deepEqual(apply(state, command), {
+            kind: "Rejected",
+            reason: "UnknownCommand:undefined",
+          });
+          assert.equal(
+            (command as unknown as { readonly kind?: unknown }).kind,
+            "step_actor",
+          );
+        } finally {
+          if (previous) {
+            Object.defineProperty(Object.prototype, "kind", previous);
+          } else {
+            Reflect.deleteProperty(Object.prototype, "kind");
+          }
+        }
+      },
+    },
+    {
+      id: "recovery-accepts-schema-invalid-root",
+      invariant: 17,
+      wrongImplementation:
+        "Recovery accepts any content-hash-correct JSON object as SystemState.",
+      killedBy: "SystemRoot/SystemState runtime schema validation",
+      run: () => {
+        const before = basicWorld();
+        const storage = initializeStorage(before);
+        const invalidRoot = {};
+        const invalidHash = hashValue(invalidRoot);
+        storage.durableRecords[invalidHash] = {
+          hash: invalidHash,
+          state: invalidRoot as never,
+        };
+        storage.durableHeads.B = {
+          slot: "B",
+          generation: 99,
+          rootHash: invalidHash,
+          checksum: headChecksum("B", 99, invalidHash),
+        };
+
+        assert.equal(canonicalize(recover(storage)), canonicalize(before));
+        assert.equal(
+          canonicalize(storage.durableRecords[invalidHash]!.state),
+          "{}",
+        );
+      },
+    },
+    {
+      id: "publication-accepts-invariant-invalid-root",
+      invariant: 17,
+      wrongImplementation:
+        "Publication hashes and exposes a shape-valid state with an impossible frontier.",
+      killedBy: "pre-publication full invariant validation",
+      run: () => {
+        const before = basicWorld();
+        const invalid = structuredClone(before);
+        invalid.externalDomains.D!.currentFrontier = 99;
+        invalid.worlds.W!.externalCursor = 99;
+        const storage = initializeStorage(before);
+
+        expectsFailure(() => buildTransitionPlan(storage, before, invalid));
+        assert.match(hashValue(invalid), /^[0-9a-f]{64}$/);
       },
     },
   ];

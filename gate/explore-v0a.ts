@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { apply } from "../model/apply.ts";
+import { canonicalize } from "../model/canonical-hash.ts";
 import type { Command } from "../model/commands.ts";
 import { explore } from "../model/explorer.ts";
 import {
@@ -178,6 +180,66 @@ assert.equal(fuelPolicy.stats.exploredTransitions, 2);
 assert.equal(fuelOverrideRejections.length, 1);
 assert.equal(fuelPolicy.visited.length, 2);
 
+function withPrototypeKind<T>(kind: string, operation: () => T): T {
+  const previous = Object.getOwnPropertyDescriptor(Object.prototype, "kind");
+  Object.defineProperty(Object.prototype, "kind", {
+    value: kind,
+    enumerable: false,
+    configurable: true,
+  });
+  try {
+    return operation();
+  } finally {
+    if (previous) {
+      Object.defineProperty(Object.prototype, "kind", previous);
+    } else {
+      Reflect.deleteProperty(Object.prototype, "kind");
+    }
+  }
+}
+
+const prototypeCommandState = worldWithDeliveredMessage(
+  "bounded-prototype-command",
+  { kind: "increment", amount: 1 },
+);
+const prototypeCommand = {
+  worldId: "W",
+  actorId: "counter",
+} as unknown as Command;
+const prototypeCommandBytes = canonicalize(prototypeCommand);
+const cleanPrototypeCommand = apply(prototypeCommandState, prototypeCommand);
+const pollutedPrototypeCommand = withPrototypeKind("step_actor", () => {
+  assert.equal(canonicalize(prototypeCommand), prototypeCommandBytes);
+  return apply(prototypeCommandState, prototypeCommand);
+});
+assert.deepEqual(pollutedPrototypeCommand, cleanPrototypeCommand);
+assert.deepEqual(cleanPrototypeCommand, {
+  kind: "Rejected",
+  reason: "UnknownCommand:undefined",
+});
+
+const prototypeActorState = worldWithDeliveredMessage(
+  "bounded-prototype-actor",
+  { amount: 1 },
+);
+const stepActor: Command = {
+  kind: "step_actor",
+  worldId: "W",
+  actorId: "counter",
+};
+const cleanPrototypeActor = apply(prototypeActorState, stepActor);
+const pollutedPrototypeActor = withPrototypeKind("increment", () =>
+  apply(prototypeActorState, stepActor),
+);
+assert.equal(
+  canonicalize(pollutedPrototypeActor),
+  canonicalize(cleanPrototypeActor),
+);
+assert.equal(cleanPrototypeActor.kind, "Applied");
+if (cleanPrototypeActor.kind === "Applied") {
+  assert.equal(cleanPrototypeActor.state.worlds.W?.actors.counter?.status, "Faulted");
+}
+
 console.log("V0A bounded exploration");
 console.log("------------------------");
 console.log("Configuration: 2 worlds, 1 domain, 1 shared intent, 3 outcomes");
@@ -219,6 +281,15 @@ console.log(
 );
 console.log(
   "Scope: one increment message with trusted actor fuel versus one injected per-turn override; no global proof is claimed.",
+);
+console.log("");
+console.log("V0A adversarial prototype-semantics subspace");
+console.log("--------------------------------------------");
+console.log(
+  "Prototype subspace: 4 evaluations, 2 prototype-stable result pairs",
+);
+console.log(
+  "Scope: one missing command discriminant and one missing actor-message discriminant, each under clean and polluted Object.prototype; no global proof is claimed.",
 );
 
 if (result.stats.invariantViolations !== 0) process.exitCode = 1;

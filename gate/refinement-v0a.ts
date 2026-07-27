@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { canonicalize } from "../model/canonical-hash.ts";
+import { canonicalize, hashValue } from "../model/canonical-hash.ts";
 import {
   basicWorld,
   dispatchStartedBranchA,
@@ -14,7 +14,10 @@ import {
 } from "../durability/refinement.ts";
 import { headChecksum } from "../durability/records.ts";
 import { recover } from "../durability/recovery.ts";
-import { initializeStorage } from "../durability/transition-plan.ts";
+import {
+  buildTransitionPlan,
+  initializeStorage,
+} from "../durability/transition-plan.ts";
 import type { SystemState } from "../model/state.ts";
 
 interface RefinementCase {
@@ -102,17 +105,74 @@ const corruptState = structuredClone(claimBefore);
 const corruptWorld = corruptState.worlds.A;
 assert.ok(corruptWorld);
 corruptWorld.logicalTime += 99;
-corruptStorage.durableRecords.corrupt = {
-  hash: "corrupt",
+const corruptHash = hashValue({ declared: "corrupt-root" });
+corruptStorage.durableRecords[corruptHash] = {
+  hash: corruptHash,
   state: corruptState,
 };
 corruptStorage.durableHeads.B = {
   slot: "B",
   generation: 99,
-  rootHash: "corrupt",
-  checksum: headChecksum("B", 99, "corrupt"),
+  rootHash: corruptHash,
+  checksum: headChecksum("B", 99, corruptHash),
 };
 assert.equal(canonicalize(recover(corruptStorage)), canonicalize(claimBefore));
+
+const malformedHeadStorage = initializeStorage(claimBefore);
+malformedHeadStorage.durableHeads.B = {
+  slot: "B",
+  generation: Number.NaN,
+  rootHash: "0".repeat(64),
+  checksum: "0".repeat(32),
+};
+assert.equal(
+  canonicalize(recover(malformedHeadStorage)),
+  canonicalize(claimBefore),
+);
+
+const schemaInvalidStorage = initializeStorage(claimBefore);
+const schemaInvalidState = {};
+const schemaInvalidHash = hashValue(schemaInvalidState);
+schemaInvalidStorage.durableRecords[schemaInvalidHash] = {
+  hash: schemaInvalidHash,
+  state: schemaInvalidState as never,
+};
+schemaInvalidStorage.durableHeads.B = {
+  slot: "B",
+  generation: 99,
+  rootHash: schemaInvalidHash,
+  checksum: headChecksum("B", 99, schemaInvalidHash),
+};
+assert.equal(
+  canonicalize(recover(schemaInvalidStorage)),
+  canonicalize(claimBefore),
+);
+
+const invariantInvalidState = structuredClone(claimBefore);
+invariantInvalidState.externalDomains.D!.currentFrontier = 99;
+const invariantInvalidHash = hashValue(invariantInvalidState);
+const invariantInvalidStorage = initializeStorage(claimBefore);
+invariantInvalidStorage.durableRecords[invariantInvalidHash] = {
+  hash: invariantInvalidHash,
+  state: invariantInvalidState,
+};
+invariantInvalidStorage.durableHeads.B = {
+  slot: "B",
+  generation: 99,
+  rootHash: invariantInvalidHash,
+  checksum: headChecksum("B", 99, invariantInvalidHash),
+};
+assert.equal(
+  canonicalize(recover(invariantInvalidStorage)),
+  canonicalize(claimBefore),
+);
+assert.throws(() =>
+  buildTransitionPlan(
+    initializeStorage(claimBefore),
+    claimBefore,
+    invariantInvalidState,
+  ),
+);
 
 console.log("V0A durability refinement");
 console.log("--------------------------");
@@ -123,4 +183,8 @@ for (const result of results) {
 }
 console.log("Torn head: rejected");
 console.log("Corrupt root: rejected");
+console.log("Malformed head: ignored");
+console.log("Schema-invalid root: ignored");
+console.log("Invariant-invalid root: ignored");
+console.log("Invariant-invalid publication: rejected");
 console.log("Result: PASS");

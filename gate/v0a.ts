@@ -130,17 +130,32 @@ const fuelPolicySubspace = requiredPair(
   "Fuel-policy subspace",
   /Fuel-policy subspace: (\d+) transitions, (\d+) caller-override rejection/,
 );
+const prototypeSubspace = requiredPair(
+  explorationOutput,
+  "Prototype subspace",
+  /Prototype subspace: (\d+) evaluations, (\d+) prototype-stable result pairs/,
+);
 
 const commandPass = results.every((result) => result.exitCode === 0);
+const refinementEvidenceComplete = [
+  "Torn head: rejected",
+  "Corrupt root: rejected",
+  "Malformed head: ignored",
+  "Schema-invalid root: ignored",
+  "Invariant-invalid root: ignored",
+  "Invariant-invalid publication: rejected",
+].every((line) => refinementOutput.includes(line));
 const parsersComplete =
-  mutantMatches.length === 15 && refinementMatches.length === 4;
+  mutantMatches.length === 18 &&
+  refinementMatches.length === 4 &&
+  refinementEvidenceComplete;
 const status =
   commandPass && parsersComplete && (cleanAtStart || allowDirty)
     ? "PASS"
     : "FAIL";
 
 const gateResult = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   gate: "V0A-HARDENED",
   status: `SELF-GATE ${status}`,
   independentAudit: false,
@@ -204,6 +219,11 @@ const gateResult = {
         exploredTransitions: fuelPolicySubspace[0],
         callerOverrideRejections: fuelPolicySubspace[1],
       },
+      prototypeSemantics: {
+        evaluations: prototypeSubspace[0],
+        stableResultPairs: prototypeSubspace[1],
+        globalProofClaimed: false,
+      },
     },
     globalProofClaimed: false,
   },
@@ -220,11 +240,21 @@ const gateResult = {
     })),
     tornHeadRejected: refinementOutput.includes("Torn head: rejected"),
     corruptRootRejected: refinementOutput.includes("Corrupt root: rejected"),
+    malformedHeadIgnored: refinementOutput.includes("Malformed head: ignored"),
+    schemaInvalidRootIgnored: refinementOutput.includes(
+      "Schema-invalid root: ignored",
+    ),
+    invariantInvalidRootIgnored: refinementOutput.includes(
+      "Invariant-invalid root: ignored",
+    ),
+    invariantInvalidPublicationRejected: refinementOutput.includes(
+      "Invariant-invalid publication: rejected",
+    ),
   },
   oracle: overlap.coverage,
   limitations: [
     "The actor evaluator is trusted TypeScript, not a capability-enforcing sandbox.",
-    "Bounded exploration covers one main finite configuration plus three declared focused subspaces.",
+    "Bounded exploration covers one main finite configuration plus four declared focused subspaces.",
     "The Rust oracle covers semantic IDs, fork isolation, frontier claims, and post-claim dispatch authorization only.",
     "Storage publication uses an abstract whole-system root and atomic head slot.",
     "No real external adapter, WebAssembly actor, or hardware kernel participates in V0A.",
