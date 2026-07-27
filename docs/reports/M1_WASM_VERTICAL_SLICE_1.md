@@ -4,6 +4,10 @@ Status: IMPLEMENTED AND BUILDER-VERIFIED; M1 remains IN PROGRESS.
 
 Tested source commit: `6ec276596f81d1df09fe261876e7cbf8651c1c39`.
 
+Follow-up: the actor, provenance, full-host-demo, and fixed-fuel work identified
+below was completed by the M1 portable-runtime candidate. See
+`M1_PORTABLE_RUNTIME_REPORT.md`.
+
 ## Human-readable result
 
 One command opens a browser experiment that does not require kernel,

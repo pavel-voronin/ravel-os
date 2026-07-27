@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "gate": "M1-PORTABLE-RUNTIME",
+  "status": "SELF-GATE PASS",
+  "independentAudit": false,
+  "commit": "7fb3b77893e47c840163d40c091733e1b586170b",
+  "cleanAtStart": true,
+  "dirtyOverrideUsed": false,
+  "tools": {
+    "node": "v24.14.1",
+    "npm": "11.11.0",
+    "rustc": "rustc 1.96.0 (ac68faa20 2026-05-25)"
+  },
+  "fixtureSchemaVersion": 1,
+  "oracle": {
+    "comparedTransitions": [
+      "create_world portable projection",
+      "create_actor effect capability bootstrap",
+      "append_observation and deliver_observation",
+      "fork_world actor and capability isolation",
+      "step_actor committed effect intent",
+      "step_actor trusted OutOfFuel fault",
+      "claim_effect winner and stale rejection",
+      "mark_dispatch_started",
+      "record_effect_outcome"
+    ],
+    "comparedDerivations": [
+      "capability identifier",
+      "external delivery identifier",
+      "effect intent identifier",
+      "claim identifier",
+      "outcome evidence identifier",
+      "turn history identifier",
+      "execution state hashes",
+      "world head hashes"
+    ],
+    "outsideM1PortableScope": [
+      "actor-to-actor send",
+      "supervisor notification",
+      "operator-declared external evidence",
+      "storage publication and recovery"
+    ]
+  },
+  "commands": [
+    {
+      "name": "npm-ci",
+      "command": "npm ci",
+      "exitCode": 0,
+      "durationMs": 671,
+      "stdoutSha256": "a20375b00f9f9e0cf7ee82341145094d60694044bd9ba48624c54ef418495648",
+      "stdout": "\nadded 3 packages, and audited 4 packages in 611ms\n\nfound 0 vulnerabilities\n",
+      "stderr": ""
+    },
+    {
+      "name": "verify",
+      "command": "npm run verify",
+      "exitCode": 0,
+      "durationMs": 3006,
+      "stdoutSha256": "6997499a50560485628ac2e33668605ba1921e81c9849d1620aa5455f1d7192f",
+      "stdout": "\n> reversible-world-machine@0.0.0 verify\n> npm run verify:model && npm run verify:rust\n\n\n> reversible-world-machine@0.0.0 verify:model\n> npm run check && npm test\n\n\n> reversible-world-machine@0.0.0 check\n> tsc --noEmit\n\n\n> reversible-world-machine@0.0.0 test\n> node --test --experimental-strip-types tests/*.test.ts\n\n✔ bounded exploration finds both claim winners and rejects the stale branch (80.010667ms)\n✔ canonical hashing rejects values outside the complete JSON domain (0.912208ms)\n✔ public commands reject non-JSON payloads without changing state (27.493167ms)\n✔ recovery ignores a higher valid-looking head with a non-JSON root (7.413542ms)\n✔ reference semantic IDs match the shared Rust conformance fixture (1.816666ms)\n✔ reference claim race matches the shared Rust conformance fixture (140.149416ms)\n✔ reference fork-after-claim authorization matches the Rust fixture (29.170709ms)\n✔ M0 demo proves fork equivalence and unique materialization (90.128ms)\n✔ M0 final state preserves all structural invariants (33.835583ms)\n✔ unified SystemHead publication refines claim_effect at every crash point (192.238542ms)\n✔ split publication creates the forbidden third state (31.415792ms)\n✔ recovery ignores a higher-generation torn head (25.375625ms)\n✔ recovery ignores a valid-looking head whose root content is corrupt (18.235625ms)\n✔ DispatchStarted publication also refines at every crash point (56.639583ms)\n✔ M1 portable fixture is the current TypeScript projection (121.279084ms)\n✔ every curated V0A architecture mutant is killed (267.591667ms)\n✔ counter evaluator ignores an inherited message discriminant (75.740084ms)\n✔ public command dispatch ignores an inherited command discriminant (4.0915ms)\n✔ public commands require every operand to be an own data property (6.187125ms)\n✔ record identifiers cannot alias Object.prototype properties (1.0605ms)\n✔ create_actor ignores an inherited sendTargets iterator (4.887666ms)\n✔ counter evaluator ignores an inherited rights includes method (6.815708ms)\n✔ command ingress rejects Proxy descriptors before semantic reads (1.898042ms)\n✔ actor evaluation rejects a Proxy TurnContext before descriptor traps (4.645459ms)\n✔ an observation can be delivered without advancing the external frontier (9.523084ms)\n✔ equivalent forks have equal execution hashes and distinct histories (49.399666ms)\n✔ only one compatible branch claims the next frontier position (24.075ms)\n✔ a deterministic actor fault consumes the message without partial state (6.106167ms)\n✔ effect outcome cannot be recorded before durable dispatch semantics begin (17.676958ms)\n✔ unknown commands cannot inject a caller-selected actor fault (0.892083ms)\n✔ a caller cannot override the durable actor fuel policy (5.015583ms)\n✔ forked worlds do not share mutable actor containers (11.772ms)\n✔ a fork cannot dispatch or resolve another world's reserved claim (42.218583ms)\n✔ one claim cannot have contradictory terminal outcomes (27.517875ms)\n✔ create_actor rejects duplicate send-target identifiers (1.752ms)\n✔ exhausted semantic counters reject without evaluation or mutation (22.614875ms)\n✔ recovery ignores a content-hash-correct root with no SystemState schema (9.185833ms)\n✔ array-backed map fields fail invariants and cannot win recovery (21.32825ms)\n✔ publication rejects logical states whose shape is valid but invariants fail (7.619042ms)\n✔ recovery ignores malformed and non-finite heads without throwing (15.489459ms)\n✔ publication rejects generation exhaustion before creating storage steps (4.701417ms)\n✔ duplicate reference arrays and self-referential state lineage are invalid roots (24.651834ms)\n✔ browser WASM executes the five-stage portable scenario (183.743ms)\n✔ browser WASM rejects an invalid stage and is replay-stable (47.191834ms)\n✔ browser WASM exposes the shared deterministic claim fingerprint (43.921416ms)\n✔ browser WASM exposes the trusted fuel fault without an effect (41.756792ms)\nℹ tests 46\nℹ suites 0\nℹ pass 46\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 702.4435\n\n> reversible-world-machine@0.0.0 verify:rust\n> cargo test --workspace && cargo check -p world-core --target wasm32-wasip1 && cargo build -p world-wasm --target wasm32-unknown-unknown\n\n\nrunning 9 tests\ntest tests::sha256_prefix_uses_canonical_json_bytes ... ok\ntest tests::conformance_semantic_ids_match_the_reference_fixture ... ok\ntest tests::forked_mutation_does_not_change_its_sibling ... ok\ntest tests::only_one_fork_can_claim_a_frontier_position ... ok\ntest tests::missing_effect_capability_faults_without_an_intent ... ok\ntest tests::conformance_fork_after_claim_keeps_dispatch_authority_with_owner ... ok\ntest tests::conformance_claim_race_matches_the_shared_fixture ... ok\ntest tests::conformance_trusted_fuel_fault_matches_the_reference_fixture ... ok\ntest tests::conformance_guided_actor_scenario_matches_the_reference_fixture ... ok\n\ntest result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 4 tests\ntest tests::invalid_stage_is_rejected_without_a_partial_snapshot ... ok\ntest tests::fuel_probe_reports_a_state_preserving_fault ... ok\ntest tests::claim_fingerprint_is_stable ... ok\ntest tests::stages_expose_the_complete_monotonic_story ... ok\n\ntest result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
+      "stderr": "    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.02s\n     Running unittests src/lib.rs (target/debug/deps/world_core-80e50d9f9fce66a4)\n     Running unittests src/main.rs (target/debug/deps/world_demo-a3d77e626ef74e3a)\n     Running unittests src/lib.rs (target/debug/deps/world_wasm-e4664788f2187853)\n   Doc-tests world_core\n   Doc-tests world_wasm\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.01s\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.01s\n"
+    },
+    {
+      "name": "conformance",
+      "command": "npm run conformance:m1",
+      "exitCode": 0,
+      "durationMs": 308,
+      "stdoutSha256": "862f2f4326991a60a51e98e26490982454965f83fde7ca764590b75013ff14d7",
+      "stdout": "\n> reversible-world-machine@0.0.0 conformance:m1\n> node --experimental-strip-types gate/conformance-m1.ts\n\n✔ M1 portable fixture is the current TypeScript projection (25.593ms)\nℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 103.769041\n\nrunning 5 tests\n.....\ntest result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s\n\nM1 TypeScript ↔ Rust portable runtime agreement\n------------------------------------------------\nCompared transitions:\n  ✓ create_world portable projection\n  ✓ create_actor effect capability bootstrap\n  ✓ append_observation and deliver_observation\n  ✓ fork_world actor and capability isolation\n  ✓ step_actor committed effect intent\n  ✓ step_actor trusted OutOfFuel fault\n  ✓ claim_effect winner and stale rejection\n  ✓ mark_dispatch_started\n  ✓ record_effect_outcome\nCompared deterministic derivations:\n  ✓ capability identifier\n  ✓ external delivery identifier\n  ✓ effect intent identifier\n  ✓ claim identifier\n  ✓ outcome evidence identifier\n  ✓ turn history identifier\n  ✓ execution state hashes\n  ✓ world head hashes\nExplicitly outside the portable M1 overlap:\n  - actor-to-actor send\n  - supervisor notification\n  - operator-declared external evidence\n  - storage publication and recovery\nScope: complete agreement for the implemented portable M1 transition subset; no global proof is claimed.\nResult: PASS\n",
+      "stderr": ""
+    },
+    {
+      "name": "determinism",
+      "command": "npm run determinism:m1",
+      "exitCode": 0,
+      "durationMs": 902,
+      "stdoutSha256": "a4075cb9a05240a94e64d720eea0c8cb4e3fd08168509659e96f2bdcf947d513",
+      "stdout": "\n> reversible-world-machine@0.0.0 determinism:m1\n> node --experimental-strip-types gate/determinism-m1.ts\n\nM1 portable runtime deterministic replay\n----------------------------------------\nHost process runs: 3\nBrowser snapshots per run: 5\nTrusted fuel negative checks per run: 1\nTranscript SHA-256: 470bfba7890a585ec38419db4795c747c528920404bbf16e8191f3545445f748\nHost transcript: byte-identical\nResult: PASS\n",
+      "stderr": ""
+    },
+    {
+      "name": "wasm",
+      "command": "npm run gate:m1:wasm",
+      "exitCode": 0,
+      "durationMs": 590,
+      "stdoutSha256": "919d9c878d8c531fc162a87f01f22f83bd191d7311fedf4f8da80fff5818de9b",
+      "stdout": "\n> reversible-world-machine@0.0.0 gate:m1:wasm\n> node --check demo/web/app.js && node --check demo/web/serve.mjs && node --test --experimental-strip-types tests/wasm-demo.test.ts && cargo test -p world-wasm\n\n✔ browser WASM executes the five-stage portable scenario (73.810292ms)\n✔ browser WASM rejects an invalid stage and is replay-stable (53.854417ms)\n✔ browser WASM exposes the shared deterministic claim fingerprint (54.817292ms)\n✔ browser WASM exposes the trusted fuel fault without an effect (46.794583ms)\nℹ tests 4\nℹ suites 0\nℹ pass 4\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 301.476167\n\nrunning 4 tests\ntest tests::invalid_stage_is_rejected_without_a_partial_snapshot ... ok\ntest tests::fuel_probe_reports_a_state_preserving_fault ... ok\ntest tests::claim_fingerprint_is_stable ... ok\ntest tests::stages_expose_the_complete_monotonic_story ... ok\n\ntest result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
+      "stderr": "    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s\n     Running unittests src/lib.rs (target/debug/deps/world_wasm-e4664788f2187853)\n   Doc-tests world_wasm\n"
+    },
+    {
+      "name": "demo",
+      "command": "npm run demo:rust --silent",
+      "exitCode": 0,
+      "durationMs": 362,
+      "stdoutSha256": "470bfba7890a585ec38419db4795c747c528920404bbf16e8191f3545445f748",
+      "stdout": "\nMilestone M1 — the same world machine now runs in portable Rust\n================================================================\n\n1. One reversible world receives an external observation.\n   Delivering it creates an inbox message, not an outside action.\n   ✓ Observation: request-001\n   ✓ External frontier: 0\n\n2. Two forks execute the same deterministic actor turn.\n   ✓ Equivalent execution state: YES\n   ✓ Shared intent: 82c787a403f041b50400142657d8d400\n   ✓ Branch histories remain distinct: cd0b11da6e02d70f… / 69cbae38dc03d0de…\n\n3. Only branch A can claim the next external position.\n   ✓ Branch A: ACCEPTED at position 1\n   ✓ Branch B: REJECTED (FrontierConflict)\n   ✓ Exactly 1 claim exists\n\n4. The winning branch records dispatch before a simulated outcome.\n   ✓ Final outcome: Succeeded\n   ✓ Evidence: 780622f8d6fd7dbaaaea817688588e52\n\n5. The result explains its causal path.\n   ✓ Actor: notifier\n   ✓ Observation source: demo-button\n   ✓ Capability: 20c273f12409a91123e7056e361dcdfa\n   ✓ Claim: 6e5495c3fc16555750a459a9bb2b3dec at position 1\n\nNegative check — fixed actor fuel cannot be bypassed\n----------------------------------------------------\n✓ Actor requested 11 units with only 10 available.\n✓ The message became a dead letter; 0 intents were created.\n✓ Durable actor state stayed unchanged.\n\nScope: the receipt is simulated; no real adapter or kernel is used yet.\n",
+      "stderr": ""
+    }
+  ],
+  "claims": {
+    "hostAndBrowserExecuteSamePortableCore": true,
+    "deterministicHostTranscript": true,
+    "wasmHasNoAmbientImports": true,
+    "trustedFuelFaultIsStatePreserving": true,
+    "completeGuidedScenarioVisible": true,
+    "globalProofClaimed": false
+  },
+  "limitations": [
+    "The portable actor is a built-in deterministic actor definition, not yet a user-supplied WebAssembly sandbox.",
+    "Actor-to-actor send and supervisor notification remain TypeScript-only.",
+    "Storage publication and recovery remain refinement-model-only.",
+    "The browser receipt is simulated; no real external adapter is called.",
+    "No bootable kernel or hardware isolation participates in M1."
+  ]
+}

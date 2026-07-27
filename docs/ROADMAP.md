@@ -68,12 +68,14 @@ Acceptance:
 - one command runs the Rust demo;
 - one command runs the browser/WASM demo without ambient WASM imports.
 
-Current progress: the M1 implementation candidate runs the complete guided
+Current result: the M1 implementation runs the complete guided
 scenario on the host and in browser WebAssembly. The shared fixture compares
 the complete implemented portable transition subset, semantic identifiers,
 execution hashes, and world-head hashes. A fixed-fuel negative path consumes
 its envelope into a dead letter without changing actor state or creating an
-intent. Milestone acceptance still requires a clean `npm run gate:m1` result.
+intent. `npm run gate:m1` returned `SELF-GATE PASS` on clean source commit
+`7fb3b77893e47c840163d40c091733e1b586170b`. This is builder evidence, not an
+independent audit or global proof.
 
 ## M2 — Sandboxed WebAssembly actors
 

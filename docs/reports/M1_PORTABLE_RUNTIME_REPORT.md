@@ -1,6 +1,14 @@
 # Milestone report: M1 portable deterministic runtime
 
-Status: SOURCE CANDIDATE READY; clean SELF-GATE pending.
+Status: SELF-GATE PASS.
+
+## Identity
+
+- Tested source commit: `7fb3b77893e47c840163d40c091733e1b586170b`
+- Date and timezone: 2026-07-27, Asia/Makassar
+- Builder: primary development agent
+- Independent audit: not performed
+- Machine result: `gate-results/M1_PORTABLE_RUNTIME.json`
 
 ## Human-readable result
 
@@ -32,8 +40,19 @@ npm run gate:m1:wasm
 npm run gate:m1
 ```
 
-The final command is intentionally required on a clean source commit and writes
+The final command ran on the clean source commit above and wrote
 `gate-results/M1_PORTABLE_RUNTIME.json`.
+
+## Commands and results
+
+| Command | Result |
+| --- | --- |
+| `npm ci` | PASS |
+| `npm run verify` | PASS: 46 Node/TypeScript checks and 13 Rust checks |
+| `npm run conformance:m1` | PASS: 9 transitions and 8 derivation classes declared |
+| `npm run determinism:m1` | PASS: 3 byte-identical host transcripts |
+| `npm run gate:m1:wasm` | PASS: 4 artifact checks and 4 Rust ABI checks |
+| `npm run demo:rust` | PASS: complete guided transcript and fuel denial |
 
 ## Independent oracle coverage
 
@@ -96,10 +115,26 @@ ADR is required.
   or kernel capability mechanism.
 - Agreement on the declared fixture is strong implementation evidence, not a
   global formal proof.
+- The browser reconstructs each requested cumulative stage from explicit
+  deterministic inputs; it is not a persistent runtime session.
 - This report is builder-owned and is not an independent audit.
+
+## Required adversarial questions
+
+1. An incorrect implementation outside the one shared guided fixture could
+   still pass; broader generated traces remain future evidence.
+2. The independent oracle checks only the transitions and derivations listed
+   above.
+3. The most dangerous current trace is a post-claim fork attempting to reuse
+   dispatch authority; the inherited V0A Rust test still rejects it.
+4. No normative rule changed during M1.
+5. M1 does not imply sandboxed user code, persistence, or a bootable kernel.
 
 ## Verdict
 
-The implementation satisfies the observable M1 exit contract, subject to a
-clean exact-commit self-gate. The verdict and source identity will be updated
-only after that gate runs.
+`SELF-GATE PASS`. The exact clean source candidate satisfies the observable M1
+exit contract: overlapping transitions and hashes agree, host and browser
+execute the same portable core, actor fuel is fixed and state-preserving on
+fault, ambient WASM imports are absent, and the complete guided Rust demo is
+human-readable. This is not an independent audit and no global proof is
+claimed.

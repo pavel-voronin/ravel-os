@@ -114,6 +114,12 @@ Exit:
 The M1 self-gate is builder evidence, not an independent audit and not a
 retroactive V0A-HARDENED label.
 
+Candidate history:
+
+- Source commit `7fb3b77893e47c840163d40c091733e1b586170b` completed a clean
+  `SELF-GATE PASS`. The exact machine-readable result is preserved separately
+  from the source commit.
+
 ## M2 — Bootable RISC-V nucleus
 
 Entry: M1 gate passes.

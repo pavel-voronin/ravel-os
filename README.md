@@ -85,8 +85,9 @@ audit.
 
 ## Next boundary
 
-The M1 implementation candidate is complete and awaits its clean self-gate
-evidence. The next implementation milestone is a sandbox for user-supplied
-WebAssembly actors: imports are denied by construction, fuel is enforced by
-the interpreter/runtime, and replay must preserve the same state hashes.
-Bootable RISC-V work follows that enforcement milestone.
+The M1 portable runtime passed its clean builder self-gate at source commit
+`7fb3b77893e47c840163d40c091733e1b586170b`. The next implementation
+milestone is a sandbox for user-supplied WebAssembly actors: imports are denied
+by construction, fuel is enforced by the interpreter/runtime, and replay must
+preserve the same state hashes. Bootable RISC-V work follows that enforcement
+milestone.
