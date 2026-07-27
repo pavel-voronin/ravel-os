@@ -1,4 +1,5 @@
 import type { ClaimId, IntentStatus, SystemState } from "./state.ts";
+import { canonicalize, InvalidJsonValue } from "./canonical-hash.ts";
 
 export class InvariantViolation extends Error {
   constructor(message: string) {
@@ -40,6 +41,14 @@ function worldHasIntentHistory(
 }
 
 export function assertSystemInvariants(state: SystemState): void {
+  try {
+    canonicalize(state);
+  } catch (error) {
+    if (error instanceof InvalidJsonValue) {
+      throw new InvariantViolation(error.message);
+    }
+    throw error;
+  }
   const evidenceIds = new Set<string>();
   const outcomeEvidenceClaims = new Set<string>();
   for (const evidence of state.evidence) {

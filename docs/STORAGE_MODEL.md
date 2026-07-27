@@ -17,12 +17,15 @@ cursor in one logical transition.
 ## Assumptions
 
 - Records are immutable.
+- Every record contains a valid canonical JSON system root.
 - Writes may be lost before flush.
 - Flushed records do not change in place.
 - A candidate system root is written and flushed before head publication.
 - `SystemHead` uses two independently checksummed generation slots.
 - Installing one slot is atomic; a torn or invalid slot is ignored.
 - Recovery selects the valid highest-generation slot whose root exists.
+- Recovery recomputes the canonical root hash and ignores roots that are
+  non-JSON, missing, corrupt, or mismatched.
 - Records unreachable from the recovered head are garbage.
 - An external adapter is called only after durable `DispatchStarted`.
 
@@ -38,6 +41,10 @@ FlushHeadAtomically
 A crash clears all unflushed writes. For every prefix of the plan, recovery
 must return either the exact logical before-state or the exact logical
 after-state.
+
+“Exact” is defined over the canonical JSON state. JavaScript-only values such
+as `NaN`, infinity, `undefined`, sparse arrays, accessors, or class instances
+are not states and cannot be recovered by coercion.
 
 The model intentionally stores a complete logical snapshot as one immutable
 record. A later implementation may decompose it into content-addressed roots,

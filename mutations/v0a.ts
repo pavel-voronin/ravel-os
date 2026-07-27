@@ -214,6 +214,43 @@ function cases(): readonly MutationCase[] {
       },
     },
     {
+      id: "canonicalizer-coerces-non-json",
+      invariant: 17,
+      wrongImplementation:
+        "Canonical hashing silently serializes NaN as null.",
+      killedBy: "strict JSON-domain canonicalizer and recovery hash validation",
+      run: () => {
+        const lossyCanonicalize = (value: unknown): string =>
+          JSON.stringify(value);
+        assert.equal(
+          lossyCanonicalize({ value: Number.NaN }),
+          lossyCanonicalize({ value: null }),
+        );
+        expectsFailure(() => canonicalize({ value: Number.NaN }));
+
+        const before = basicWorld();
+        const storage = initializeStorage(before);
+        const corrupt = structuredClone(before);
+        const actor = corrupt.worlds.W?.actors.counter;
+        assert.ok(actor);
+        actor.state = {
+          ...actor.state,
+          content: { value: Number.NaN } as never,
+        };
+        storage.durableRecords["mutant-non-json-root"] = {
+          hash: "mutant-non-json-root",
+          state: corrupt,
+        };
+        storage.durableHeads.B = {
+          slot: "B",
+          generation: 99,
+          rootHash: "mutant-non-json-root",
+          checksum: headChecksum("B", 99, "mutant-non-json-root"),
+        };
+        assert.equal(canonicalize(recover(storage)), canonicalize(before));
+      },
+    },
+    {
       id: "semantic-id-uses-host-nondeterminism",
       invariant: 16,
       wrongImplementation: "Semantic ID incorporates a host UUID.",

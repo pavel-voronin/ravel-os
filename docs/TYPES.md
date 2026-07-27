@@ -4,6 +4,22 @@ The v0 model separates semantic identity from world-specific history identity.
 All identifiers are deterministic strings; host UUIDs, clocks, and entropy are
 not inputs.
 
+## Runtime JSON domain
+
+Every command, actor value, history payload, semantic identifier input, and
+durable root is validated at runtime as canonical JSON:
+
+- `null`, boolean, string, or finite number;
+- a dense array of canonical JSON values;
+- a plain object containing only string-keyed enumerable data properties whose
+  values are canonical JSON.
+
+The model rejects non-finite numbers, `undefined`, bigint, symbol, function,
+sparse arrays, cycles, accessors, non-enumerable members, array side
+properties, and non-plain prototypes. Rejection happens before semantic state
+changes. Canonical object keys are sorted; no non-JSON value is silently
+coerced to `null` or omitted.
+
 ## System
 
 ```text
@@ -88,6 +104,9 @@ is not asserted to be the complete state of reality.
   identity, history, and the external cursor.
 - `HistoryHash` covers the world's provenance records.
 - `WorldHeadHash` covers both hashes plus identity, fork metadata, and cursor.
+
+All hashes are defined only over the runtime JSON domain. A value outside that
+domain is an error, never an alternate spelling of a valid value.
 
 Runtime capability tokens and kernel CSpace slots are never hashed. Their
 logical target, rights, and lineage are.

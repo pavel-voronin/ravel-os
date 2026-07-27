@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import type { Command } from "../model/commands.ts";
 import { explore } from "../model/explorer.ts";
 import {
+  basicWorld,
   claimedBranchA,
   dispatchStartedBranchA,
   forkedWorldsWithPendingIntent,
@@ -127,6 +128,30 @@ const childOutcomeRejections = forkAfterDispatch.rejections.filter(
 );
 assert.equal(childOutcomeRejections.length, 3);
 
+const sparsePayload = new Array(1);
+const jsonDomainCommands = [
+  Number.NaN,
+  Number.POSITIVE_INFINITY,
+  undefined,
+  sparsePayload,
+].map(
+  (payload, index) =>
+    ({
+      kind: "append_observation",
+      observationId: `invalid-json-${index}`,
+      source: "bounded-json-domain",
+      payload,
+    }) as unknown as Command,
+);
+const jsonDomain = explore(basicWorld(), () => jsonDomainCommands, 1);
+assert.equal(jsonDomain.stats.exploredTransitions, jsonDomainCommands.length);
+assert.equal(jsonDomain.rejections.length, jsonDomainCommands.length);
+assert.ok(
+  jsonDomain.rejections.every(
+    ({ rejection }) => rejection.reason === "InvalidJsonValue",
+  ),
+);
+
 console.log("V0A bounded exploration");
 console.log("------------------------");
 console.log("Configuration: 2 worlds, 1 domain, 1 shared intent, 3 outcomes");
@@ -150,6 +175,15 @@ console.log(
 );
 console.log(
   "Scope: one owner, one post-claim child, and three outcomes through depth 2; no global proof is claimed.",
+);
+console.log("");
+console.log("V0A adversarial JSON-domain subspace");
+console.log("------------------------------------");
+console.log(
+  `JSON-domain subspace: ${jsonDomain.stats.exploredTransitions} transitions, ${jsonDomain.rejections.length} invalid-value rejections`,
+);
+console.log(
+  "Scope: NaN, Infinity, undefined, and a sparse array at observation ingress; no global proof is claimed.",
 );
 
 if (result.stats.invariantViolations !== 0) process.exitCode = 1;

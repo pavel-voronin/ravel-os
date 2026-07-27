@@ -4,19 +4,26 @@ import {
   type StorageState,
 } from "./records.ts";
 import type { SystemState } from "../model/state.ts";
-import { hashValue } from "../model/canonical-hash.ts";
+import { hashValue, InvalidJsonValue } from "../model/canonical-hash.ts";
 
 export function recoverHead(storage: StorageState): HeadSlot {
   const candidates = Object.values(storage.durableHeads)
     .filter((head): head is HeadSlot => head !== null)
     .filter((head) => {
       const record = storage.durableRecords[head.rootHash];
-      return (
-        isValidHead(head) &&
-        record !== undefined &&
-        record.hash === head.rootHash &&
-        hashValue(record.state) === head.rootHash
-      );
+      if (
+        !isValidHead(head) ||
+        record === undefined ||
+        record.hash !== head.rootHash
+      ) {
+        return false;
+      }
+      try {
+        return hashValue(record.state) === head.rootHash;
+      } catch (error) {
+        if (error instanceof InvalidJsonValue) return false;
+        throw error;
+      }
     })
     .sort((left, right) => right.generation - left.generation);
   const head = candidates[0];

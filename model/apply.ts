@@ -1,5 +1,5 @@
 import { evaluateActor, turnPrngSeed } from "./actor-machine.ts";
-import { semanticId } from "./canonical-hash.ts";
+import { canonicalize, InvalidJsonValue, semanticId } from "./canonical-hash.ts";
 import type { Command } from "./commands.ts";
 import { assertSystemInvariants } from "./invariants.ts";
 import {
@@ -82,6 +82,12 @@ function capId(actorId: string, kind: string, target: string): CapabilityId {
 }
 
 export function apply(input: SystemState, command: Command): ApplyResult {
+  try {
+    canonicalize(command);
+  } catch (error) {
+    if (error instanceof InvalidJsonValue) return reject("InvalidJsonValue");
+    throw error;
+  }
   const state = cloneSystemState(input);
 
   switch (command.kind) {

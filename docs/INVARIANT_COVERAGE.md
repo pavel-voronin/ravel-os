@@ -27,7 +27,7 @@ and traces through depth four. Nothing in this document claims global proof.
 | 14 | Evidence records and explicit uncertainty text | Not curated | Evidence structure only | Outcome snapshot |
 | 15 | Deep fork and isolated containers | Shared mutable fork containers | Not an identity check | `fork_world` value state |
 | 16 | Deterministic inputs by convention in trusted evaluator | Host-random semantic ID | Indirect only | N/A |
-| 17 | One `SystemHead`, checksummed heads, content hashes | Split publication; corrupt root | N/A | Four transitions |
+| 17 | Strict JSON roots, one `SystemHead`, checksummed heads, content hashes | Split publication; corrupt/non-JSON root | Invalid-ingress subspace | Four transitions |
 
 ## 1. Only committed `step_actor` changes durable actor state
 
@@ -301,18 +301,22 @@ and traces through depth four. Nothing in this document claims global proof.
 
 ## 17. Recovery exposes exact logical before or after
 
-- **Enforcement location:** immutable records, flushed candidate root,
-  double-slot checksummed `SystemHead`, content-hash verification, and recovery
-  selection.
+- **Enforcement location:** strict runtime JSON validation, immutable records,
+  flushed candidate root, double-slot checksummed `SystemHead`, content-hash
+  verification, and recovery selection.
 - **Positive scenario:** every publication prefix for four representative
   transitions recovers one of the two exact logical states.
 - **Minimal wrong implementation:** publish domain and world roots separately,
-  accept a torn head, or trust corrupt root content.
-- **Killing test:** curated `split-world-domain-publication` and
-  `recovery-accepts-corrupt-root`; durability refinement tests.
-- **Bounded explorer:** N/A; a separate storage microstep machine is used.
+  accept a torn head, trust corrupt content, or serialize `NaN` as `null`.
+- **Killing test:** curated `split-world-domain-publication`,
+  `recovery-accepts-corrupt-root`, and `canonicalizer-coerces-non-json`;
+  durability and strict JSON-domain tests.
+- **Bounded explorer:** a representative ingress subspace rejects `NaN`,
+  infinity, `undefined`, and a sparse array. Storage microsteps use a separate
+  refinement machine.
 - **Durability:** `step_actor`, `fork_world`, `claim_effect`, and
   `record_effect_outcome`, five crash positions each; torn and corrupt heads.
 - **Remaining limitation:** storage uses whole-system snapshot records and an
-  abstract atomic head slot. Filesystem, block-device flush, and power-loss
-  behavior are not yet hardware-tested.
+  abstract atomic head slot. Canonical content hashes do not encode object
+  alias identity. Filesystem, block-device flush, and power-loss behavior are
+  not yet hardware-tested.

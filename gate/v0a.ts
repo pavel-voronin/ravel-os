@@ -103,7 +103,7 @@ const refinementMatches = [
 
 const commandPass = results.every((result) => result.exitCode === 0);
 const parsersComplete =
-  mutantMatches.length === 13 && refinementMatches.length === 4;
+  mutantMatches.length === 14 && refinementMatches.length === 4;
 const status =
   commandPass && parsersComplete && (cleanAtStart || allowDirty)
     ? "PASS"

@@ -1,23 +1,98 @@
 import { createHash } from "node:crypto";
 import type { JsonValue, SystemState, World, WorldId } from "./state.ts";
 
-export function canonicalize(value: unknown): string {
-  return JSON.stringify(normalize(value));
+export class InvalidJsonValue extends TypeError {
+  constructor(path: string, reason: string) {
+    super(`Invalid JSON value at ${path}: ${reason}`);
+    this.name = "InvalidJsonValue";
+  }
 }
 
-function normalize(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(normalize);
+export function canonicalize(value: unknown): string {
+  return encodeJson(value, "$", new Set<object>());
+}
+
+function encodeJson(
+  value: unknown,
+  path: string,
+  ancestors: Set<object>,
+): string {
+  if (value === null) return "null";
+  if (typeof value === "string" || typeof value === "boolean") {
+    return JSON.stringify(value);
   }
-  if (value !== null && typeof value === "object") {
-    const source = value as Record<string, unknown>;
-    return Object.fromEntries(
-      Object.keys(source)
-        .sort()
-        .map((key) => [key, normalize(source[key])]),
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) {
+      throw new InvalidJsonValue(path, "number must be finite");
+    }
+    return JSON.stringify(value);
+  }
+  if (typeof value !== "object") {
+    throw new InvalidJsonValue(path, `${typeof value} is outside the JSON domain`);
+  }
+  if (ancestors.has(value)) {
+    throw new InvalidJsonValue(path, "cyclic references are not JSON");
+  }
+
+  ancestors.add(value);
+  try {
+    if (Array.isArray(value)) {
+      const items: string[] = [];
+      for (let index = 0; index < value.length; index += 1) {
+        if (!Object.hasOwn(value, index)) {
+          throw new InvalidJsonValue(`${path}[${index}]`, "sparse array hole");
+        }
+        const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+        if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
+          throw new InvalidJsonValue(
+            `${path}[${index}]`,
+            "array item must be an enumerable data property",
+          );
+        }
+        items.push(encodeJson(descriptor.value, `${path}[${index}]`, ancestors));
+      }
+      const expectedKeys = new Set([
+        ...Array.from({ length: value.length }, (_, index) => String(index)),
+        "length",
+      ]);
+      for (const key of Reflect.ownKeys(value)) {
+        if (typeof key !== "string" || !expectedKeys.has(key)) {
+          throw new InvalidJsonValue(path, "array has a non-JSON property");
+        }
+      }
+      return `[${items.join(",")}]`;
+    }
+
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new InvalidJsonValue(path, "object must have a plain prototype");
+    }
+    const entries: [string, string][] = [];
+    for (const key of Reflect.ownKeys(value)) {
+      if (typeof key !== "string") {
+        throw new InvalidJsonValue(path, "symbol-keyed properties are not JSON");
+      }
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
+        throw new InvalidJsonValue(
+          `${path}.${key}`,
+          "object member must be an enumerable data property",
+        );
+      }
+      entries.push([
+        key,
+        encodeJson(descriptor.value, `${path}.${key}`, ancestors),
+      ]);
+    }
+    entries.sort(([left], [right]) =>
+      left < right ? -1 : left > right ? 1 : 0,
     );
+    return `{${entries
+      .map(([key, encoded]) => `${JSON.stringify(key)}:${encoded}`)
+      .join(",")}}`;
+  } finally {
+    ancestors.delete(value);
   }
-  return value;
 }
 
 export function hashValue(value: unknown): string {

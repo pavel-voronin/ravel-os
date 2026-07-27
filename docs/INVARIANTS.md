@@ -20,8 +20,8 @@
 14. Provenance ends at recorded external evidence or an explicit unknown boundary.
 15. Forked worlds share immutable values but never mutable container identity.
 16. No host clock, filesystem, network, environment, or entropy enters evaluation.
-17. Recovery refines a logical transition: it exposes either the before-state or
-    the complete after-state.
+17. Recovery accepts only valid canonical JSON roots and refines a logical
+    transition: it exposes either the before-state or the complete after-state.
 
 The model checks structural invariants after every applied transition. The
 durability explorer checks invariant 17 after every publication prefix.
