@@ -4,6 +4,7 @@ import type { SystemState } from "../model/state.ts";
 import { recoverHead } from "./recovery.ts";
 import {
   headChecksum,
+  isValidHead,
   type HeadSlot,
   type HeadSlotName,
   type StorageState,
@@ -56,6 +57,10 @@ export function buildTransitionPlan(
       `Transition before-state ${beforeRootHash} does not match durable head ${current.rootHash}`,
     );
   }
+  if (current.generation === Number.MAX_SAFE_INTEGER) {
+    throw new RangeError("SystemHead generation exhausted");
+  }
+  const nextGeneration = current.generation + 1;
   const slot: HeadSlotName = current.slot === "A" ? "B" : "A";
   const afterRootHash = hashValue(after);
   const record: SystemRootRecord = {
@@ -64,10 +69,13 @@ export function buildTransitionPlan(
   };
   const nextHead: HeadSlot = {
     slot,
-    generation: current.generation + 1,
+    generation: nextGeneration,
     rootHash: afterRootHash,
-    checksum: headChecksum(slot, current.generation + 1, afterRootHash),
+    checksum: headChecksum(slot, nextGeneration, afterRootHash),
   };
+  if (!isValidHead(nextHead)) {
+    throw new Error("Transition plan constructed an invalid SystemHead");
+  }
   return {
     before,
     after,

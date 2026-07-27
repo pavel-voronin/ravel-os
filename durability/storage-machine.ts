@@ -1,4 +1,7 @@
-import type { StorageState } from "./records.ts";
+import {
+  isValidHead,
+  type StorageState,
+} from "./records.ts";
 import type { StorageStep } from "./transition-plan.ts";
 
 export function executeStorageStep(
@@ -18,6 +21,9 @@ export function executeStorageStep(
       return state;
     }
     case "BufferHead":
+      if (!isValidHead(step.head)) {
+        throw new Error("Cannot buffer invalid SystemHead");
+      }
       if (!state.durableRecords[step.head.rootHash]) {
         throw new Error(`Head references unflushed root ${step.head.rootHash}`);
       }

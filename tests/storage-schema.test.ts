@@ -1,18 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { headChecksum, type HeadSlot } from "../durability/records.ts";
+import {
+  headChecksum,
+  isValidHead,
+  type HeadSlot,
+} from "../durability/records.ts";
 import { recover } from "../durability/recovery.ts";
+import { executeStorageStep } from "../durability/storage-machine.ts";
 import {
   buildTransitionPlan,
   initializeStorage,
 } from "../durability/transition-plan.ts";
-import { hashValue } from "../model/canonical-hash.ts";
+import { canonicalize, hashValue } from "../model/canonical-hash.ts";
 import {
   assertSystemInvariants,
   InvariantViolation,
 } from "../model/invariants.ts";
 import type { SystemState } from "../model/state.ts";
-import { basicWorld } from "./helpers.ts";
+import { applied, basicWorld } from "./helpers.ts";
 
 function installCandidate(
   storage: ReturnType<typeof initializeStorage>,
@@ -121,4 +126,53 @@ test("recovery ignores malformed and non-finite heads without throwing", () => {
     assert.doesNotThrow(() => recover(storage));
     assert.deepEqual(recover(storage), before);
   }
+});
+
+test("publication rejects generation exhaustion before creating storage steps", () => {
+  const before = basicWorld();
+  const after = applied(before, {
+    kind: "fork_world",
+    sourceWorldId: "W",
+    childWorldId: "generation-after",
+  }).state;
+  const storage = initializeStorage(before);
+  const current = storage.durableHeads.A;
+  assert.ok(current);
+  storage.durableHeads.A = {
+    ...current,
+    generation: Number.MAX_SAFE_INTEGER,
+    checksum: headChecksum(
+      "A",
+      Number.MAX_SAFE_INTEGER,
+      current.rootHash,
+    ),
+  };
+  assert.equal(isValidHead(storage.durableHeads.A), true);
+  const storageBytes = canonicalize(storage);
+
+  assert.throws(
+    () => buildTransitionPlan(storage, before, after),
+    /SystemHead generation exhausted/,
+  );
+  assert.equal(canonicalize(storage), storageBytes);
+
+  const invalidNextHead: HeadSlot = {
+    slot: "B",
+    generation: Number.MAX_SAFE_INTEGER + 1,
+    rootHash: current.rootHash,
+    checksum: headChecksum(
+      "B",
+      Number.MAX_SAFE_INTEGER + 1,
+      current.rootHash,
+    ),
+  };
+  assert.equal(isValidHead(invalidNextHead), false);
+  assert.throws(
+    () =>
+      executeStorageStep(storage, {
+        kind: "BufferHead",
+        head: invalidNextHead,
+      }),
+    /Cannot buffer invalid SystemHead/,
+  );
 });
