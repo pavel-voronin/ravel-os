@@ -345,6 +345,9 @@ dependencies = [
 [[package]]
 name = "world-kernel"
 version = "0.0.0"
+dependencies = [
+ "world-kernel-core",
+]
 
 [[package]]
 name = "world-kernel-core"

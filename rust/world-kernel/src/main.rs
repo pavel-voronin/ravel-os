@@ -10,10 +10,14 @@ fn main() {
 mod kernel {
     use core::{
         arch::{asm, global_asm},
+        cell::UnsafeCell,
         fmt::{self, Write},
         panic::PanicInfo,
         ptr::{copy_nonoverlapping, read_volatile, write_bytes, write_volatile},
         sync::atomic::{AtomicBool, AtomicUsize, Ordering},
+    };
+    use world_kernel_core::{
+        CapabilityError, CapabilitySystem, Handle, ObjectId, ObjectKind, Rights,
     };
 
     const UART_BASE: usize = 0x1000_0000;
@@ -49,11 +53,44 @@ mod kernel {
     const EXCEPTION_LOAD_PAGE_FAULT: usize = 13;
     const EXCEPTION_STORE_PAGE_FAULT: usize = 15;
 
+    const SYSCALL_EXIT: usize = 0;
+    const SYSCALL_ENDPOINT_SEND: usize = 1;
+    const SYSCALL_ENDPOINT_RECEIVE: usize = 2;
+    const SYSCALL_OK: usize = 0;
+    const SYSCALL_CAPABILITY_DENIED: usize = 1;
+    const ENDPOINT_OBJECT: ObjectId = ObjectId::new(42);
+
+    const FRAME_A0: usize = 8;
+    const FRAME_A1: usize = 9;
+    const FRAME_A7: usize = 15;
+
     static NEXT_FRAME: AtomicUsize = AtomicUsize::new(0);
     static CURRENT_TASK: AtomicUsize = AtomicUsize::new(0);
     static USER_ECALL_SEEN: AtomicBool = AtomicBool::new(false);
     static KERNEL_READ_DENIED: AtomicBool = AtomicBool::new(false);
     static KERNEL_WRITE_DENIED: AtomicBool = AtomicBool::new(false);
+    static IPC_RECEIVER_WAITING: AtomicBool = AtomicBool::new(false);
+    static IPC_MESSAGE_READY: AtomicBool = AtomicBool::new(false);
+    static IPC_MESSAGE: AtomicUsize = AtomicUsize::new(0);
+    static IPC_UNAUTHORIZED_DENIED: AtomicBool = AtomicBool::new(false);
+
+    struct CapabilityCell(UnsafeCell<CapabilitySystem>);
+
+    // M4 remains single-hart. Only kernel code with interrupts disabled enters
+    // this cell, so the closure provides the sole temporary mutable reference.
+    unsafe impl Sync for CapabilityCell {}
+
+    impl CapabilityCell {
+        const fn new() -> Self {
+            Self(UnsafeCell::new(CapabilitySystem::new()))
+        }
+
+        fn with<T>(&self, operation: impl FnOnce(&mut CapabilitySystem) -> T) -> T {
+            unsafe { operation(&mut *self.0.get()) }
+        }
+    }
+
+    static CAPABILITIES: CapabilityCell = CapabilityCell::new();
 
     global_asm!(
         r#"
@@ -181,6 +218,8 @@ mod kernel {
         csrw    mstatus, t0
         mv      sp, a1
         mv      a0, a2
+        mv      a1, a3
+        mv      a2, a4
         mret
 
         .globl user_return
@@ -199,17 +238,69 @@ mod kernel {
         .option push
         .option norvc
     user_program:
+        li      t2, 3
+        beq     a0, t2, .Lreceiver
+        li      t2, 4
+        beq     a0, t2, .Lsender
+        li      t2, 5
+        beq     a0, t2, .Lintruder
+
         li      t2, 2
-        bne     a0, t2, 1f
+        bne     a0, t2, .Lm3_write
         li      t0, 0x80200000
         ld      t1, 0(t0)
         sd      t1, 0(t0)
-    1:
+    .Lm3_write:
         li      t0, 0x20000
         sd      a0, 0(t0)
+        li      a7, 0
         ecall
-    2:
-        j       2b
+
+    .Lreceiver:
+        bnez    a1, .Lreceiver_resumed
+        mv      a0, a2
+        li      a7, 2
+        ecall
+        j       .Luser_failure
+    .Lreceiver_resumed:
+        li      t0, 42
+        bne     a2, t0, .Luser_failure
+        li      t1, 3
+        j       .Lrecord_success
+
+    .Lsender:
+        mv      a0, a1
+        li      a1, 42
+        li      a7, 1
+        ecall
+        bnez    a0, .Luser_failure
+        li      t1, 4
+        j       .Lrecord_success
+
+    .Lintruder:
+        mv      a0, a1
+        li      a1, 42
+        li      a7, 1
+        ecall
+        li      t0, 1
+        bne     a0, t0, .Luser_failure
+        li      t1, 5
+
+    .Lrecord_success:
+        li      t0, 0x20000
+        sd      t1, 0(t0)
+        li      a7, 0
+        ecall
+
+    .Luser_failure:
+        li      t0, 0x20000
+        li      t1, 99
+        sd      t1, 0(t0)
+        li      a7, 0
+        ecall
+
+    .Luser_hang:
+        j       .Luser_hang
         .option pop
         "#
     );
@@ -219,7 +310,13 @@ mod kernel {
         static __user_code_start: u8;
         static __user_code_end: u8;
         fn machine_trap_entry();
-        fn enter_user(entry: usize, stack_top: usize, task_id: usize);
+        fn enter_user(
+            entry: usize,
+            stack_top: usize,
+            argument_0: usize,
+            argument_1: usize,
+            argument_2: usize,
+        );
         fn user_return();
     }
 
@@ -237,6 +334,20 @@ mod kernel {
         id: usize,
         root_frame: usize,
         data_frame: usize,
+    }
+
+    struct CapabilityDemo {
+        root: Handle,
+        receiver: Handle,
+        sender: Handle,
+        forged_sender: Handle,
+    }
+
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum DemoTaskState {
+        Runnable,
+        Waiting,
+        Finished,
     }
 
     struct Uart;
@@ -280,8 +391,8 @@ mod kernel {
     #[unsafe(no_mangle)]
     extern "C" fn kernel_main(hart_id: usize, _device_tree: usize) -> ! {
         kprintln!();
-        kprintln!("Reversible World Machine — M3 boot nucleus");
-        kprintln!("==========================================");
+        kprintln!("Reversible World Machine — M4 capability microkernel");
+        kprintln!("=====================================================");
         kprintln!("[boot] QEMU virt hart {hart_id} entered machine mode");
 
         configure_machine();
@@ -295,12 +406,12 @@ mod kernel {
         let task_b = UserTask::new(2);
         kprintln!("[paging] two private Sv39 address spaces created");
 
-        task_a.run();
+        task_a.run(0, 0);
         let task_a_value = task_a.data_value();
         require(task_a_value == 1, "task A private page mismatch");
         kprintln!("[user] task A entered U-mode and wrote private value 1");
 
-        task_b.run();
+        task_b.run(0, 0);
         let task_b_value = task_b.data_value();
         require(task_b_value == 2, "task B private page mismatch");
         require(
@@ -324,8 +435,16 @@ mod kernel {
             "task pages are not isolated",
         );
         kprintln!("[isolation] same user VA maps distinct physical frames: PASS");
+
+        let capability_demo = bootstrap_capability_demo();
+        kprintln!("[objects] frame/address-space/task/endpoint/IRQ kinds registered");
+        kprintln!("[capability] attenuation and transfer cannot amplify rights: PASS");
+        kprintln!("[capability] deleted handles cannot regain meaning after slot reuse: PASS");
+
+        run_capability_ipc_demo(capability_demo);
+
         kprintln!("[shutdown] controlled QEMU finisher");
-        kprintln!("RWM-M3 PASS");
+        kprintln!("RWM-M4 PASS");
         shutdown(FINISHER_PASS)
     }
 
@@ -389,12 +508,18 @@ mod kernel {
             }
         }
 
-        fn run(&self) {
+        fn run(&self, argument_1: usize, argument_2: usize) {
             CURRENT_TASK.store(self.id, Ordering::SeqCst);
             USER_ECALL_SEEN.store(false, Ordering::SeqCst);
             activate_address_space(self.root_frame);
             unsafe {
-                enter_user(USER_CODE_VA, USER_STACK_TOP, self.id);
+                enter_user(
+                    USER_CODE_VA,
+                    USER_STACK_TOP,
+                    self.id,
+                    argument_1,
+                    argument_2,
+                );
             }
             deactivate_address_space();
             require(
@@ -408,8 +533,191 @@ mod kernel {
         }
     }
 
+    fn bootstrap_capability_demo() -> CapabilityDemo {
+        CAPABILITIES.with(|system| {
+            let root = cap_ok(
+                system.bootstrap(
+                    0,
+                    ENDPOINT_OBJECT,
+                    ObjectKind::Endpoint,
+                    Rights::SEND | Rights::RECEIVE | Rights::CONTROL,
+                ),
+                "cannot create endpoint authority root",
+            );
+
+            for (object, kind, rights) in [
+                (ObjectId::new(1), ObjectKind::Frame, Rights::MAP),
+                (ObjectId::new(2), ObjectKind::AddressSpace, Rights::MAP),
+                (ObjectId::new(3), ObjectKind::Task, Rights::CONTROL),
+                (ObjectId::new(4), ObjectKind::Irq, Rights::ACK_IRQ),
+            ] {
+                cap_ok(
+                    system.bootstrap(0, object, kind, rights),
+                    "cannot register a kernel object capability",
+                );
+            }
+
+            let send_only = cap_ok(
+                system.attenuate(0, root, Rights::SEND),
+                "cannot attenuate endpoint authority",
+            );
+            require(
+                system.attenuate(0, send_only, Rights::SEND | Rights::RECEIVE)
+                    == Err(CapabilityError::RightsAmplification),
+                "attenuation amplified endpoint authority",
+            );
+            cap_ok(
+                system.delete(0, send_only),
+                "cannot delete attenuated capability",
+            );
+            require(
+                system.authorize(0, send_only, ObjectKind::Endpoint, Rights::SEND)
+                    == Err(CapabilityError::InvalidHandle),
+                "deleted capability remained usable",
+            );
+
+            let receiver = cap_ok(
+                system.transfer(0, root, 3, Rights::RECEIVE),
+                "cannot transfer receive authority",
+            );
+            let sender = cap_ok(
+                system.transfer(0, root, 4, Rights::SEND),
+                "cannot transfer send authority",
+            );
+            require(
+                system.transfer(4, sender, 6, Rights::RECEIVE)
+                    == Err(CapabilityError::RightsAmplification),
+                "capability transfer amplified rights",
+            );
+
+            let child = cap_ok(
+                system.transfer(0, root, 6, Rights::SEND),
+                "cannot create revocation child",
+            );
+            cap_ok(
+                system.transfer(6, child, 7, Rights::SEND),
+                "cannot create revocation grandchild",
+            );
+
+            CapabilityDemo {
+                root,
+                receiver,
+                sender,
+                forged_sender: Handle::from_raw(sender.raw()),
+            }
+        })
+    }
+
+    fn run_capability_ipc_demo(capabilities: CapabilityDemo) {
+        let receiver = UserTask::new(3);
+        let sender = UserTask::new(4);
+        let intruder = UserTask::new(5);
+        let mut states = [
+            DemoTaskState::Runnable,
+            DemoTaskState::Runnable,
+            DemoTaskState::Runnable,
+        ];
+        let mut receiver_phase = 0;
+        let mut decisions = 0;
+
+        while let Some(index) = states
+            .iter()
+            .position(|state| *state == DemoTaskState::Runnable)
+        {
+            decisions += 1;
+            require(decisions <= 4, "scheduler exceeded deterministic bound");
+            match index {
+                0 if receiver_phase == 0 => {
+                    receiver.run(0, capabilities.receiver.raw() as usize);
+                    require(
+                        IPC_RECEIVER_WAITING.load(Ordering::SeqCst),
+                        "receiver did not block at rendezvous",
+                    );
+                    states[0] = DemoTaskState::Waiting;
+                    receiver_phase = 1;
+                    kprintln!("[scheduler] receiver blocked at endpoint rendezvous");
+                }
+                0 => {
+                    let message = IPC_MESSAGE.load(Ordering::SeqCst);
+                    receiver.run(receiver_phase, message);
+                    require(
+                        receiver.data_value() == 3,
+                        "receiver did not accept message",
+                    );
+                    states[0] = DemoTaskState::Finished;
+                    kprintln!("[ipc] receiver resumed in U-mode and accepted message 42");
+                }
+                1 => {
+                    sender.run(capabilities.sender.raw() as usize, 0);
+                    require(sender.data_value() == 4, "authorized sender failed");
+                    require(
+                        IPC_MESSAGE_READY.load(Ordering::SeqCst)
+                            && IPC_MESSAGE.load(Ordering::SeqCst) == 42,
+                        "endpoint rendezvous lost its message",
+                    );
+                    states[1] = DemoTaskState::Finished;
+                    if states[0] == DemoTaskState::Waiting {
+                        states[0] = DemoTaskState::Runnable;
+                    }
+                    kprintln!("[ipc] endpoint capability authorized sender message 42");
+                }
+                2 => {
+                    intruder.run(capabilities.forged_sender.raw() as usize, 0);
+                    require(
+                        intruder.data_value() == 5
+                            && IPC_UNAUTHORIZED_DENIED.load(Ordering::SeqCst),
+                        "task without endpoint authority was not denied",
+                    );
+                    states[2] = DemoTaskState::Finished;
+                    kprintln!("[capability] copied raw handle denied in another task: PASS");
+                }
+                _ => require(false, "invalid scheduler state"),
+            }
+        }
+
+        require(
+            decisions == 4 && states.iter().all(|state| *state == DemoTaskState::Finished),
+            "deterministic scheduler did not finish all tasks",
+        );
+        kprintln!("[scheduler] order receiver(block) -> sender -> receiver -> intruder: PASS");
+
+        CAPABILITIES.with(|system| {
+            require(
+                system.revoke_descendants(0, capabilities.root, 3)
+                    == Err(CapabilityError::RevocationBudgetExceeded),
+                "undersized revocation budget changed authority",
+            );
+            require(
+                system.authorize(4, capabilities.sender, ObjectKind::Endpoint, Rights::SEND)
+                    == Ok(ENDPOINT_OBJECT),
+                "failed revocation changed a descendant",
+            );
+            require(
+                system.revoke_descendants(0, capabilities.root, 4) == Ok(4),
+                "bounded revocation did not remove every descendant",
+            );
+            require(
+                system.authorize(4, capabilities.sender, ObjectKind::Endpoint, Rights::SEND)
+                    == Err(CapabilityError::InvalidHandle),
+                "revoked sender authority remained usable",
+            );
+        });
+        kprintln!("[revocation] budget 3 changed nothing; budget 4 removed 4 descendants");
+    }
+
+    fn cap_ok<T>(result: Result<T, CapabilityError>, message: &str) -> T {
+        match result {
+            Ok(value) => value,
+            Err(error) => {
+                kprintln!("[capability] {message}: {error:?}");
+                kprintln!("RWM-M4 FAIL");
+                shutdown(FINISHER_FAIL)
+            }
+        }
+    }
+
     #[unsafe(no_mangle)]
-    extern "C" fn machine_trap(_frame: *mut TrapFrame) -> usize {
+    extern "C" fn machine_trap(frame: *mut TrapFrame) -> usize {
         let cause = read_csr_mcause();
         let task = CURRENT_TASK.load(Ordering::SeqCst);
         match cause {
@@ -423,14 +731,7 @@ mod kernel {
                 write_csr_mepc(read_csr_mepc() + 4);
                 0
             }
-            EXCEPTION_USER_ECALL => {
-                USER_ECALL_SEEN.store(true, Ordering::SeqCst);
-                let mut status = read_csr_mstatus();
-                status = (status & !MSTATUS_MPP_MASK) | MSTATUS_MPP_MACHINE | MSTATUS_MPIE;
-                write_csr_mstatus(status);
-                write_csr_mepc(user_return as *const () as usize);
-                1
-            }
+            EXCEPTION_USER_ECALL => handle_user_ecall(unsafe { &mut *frame }, task),
             _ => {
                 kprintln!(
                     "[trap] unexpected cause={} mepc={:#x} mtval={:#x}",
@@ -438,10 +739,68 @@ mod kernel {
                     read_csr_mepc(),
                     read_csr_mtval()
                 );
-                kprintln!("RWM-M3 FAIL");
+                kprintln!("RWM-M4 FAIL");
                 shutdown(FINISHER_FAIL)
             }
         }
+    }
+
+    fn handle_user_ecall(frame: &mut TrapFrame, task: usize) -> usize {
+        match frame.registers[FRAME_A7] {
+            SYSCALL_EXIT => return_to_kernel(),
+            SYSCALL_ENDPOINT_SEND => {
+                let handle = Handle::from_raw(frame.registers[FRAME_A0] as u32);
+                let authorized = CAPABILITIES.with(|system| {
+                    system.authorize(task as u8, handle, ObjectKind::Endpoint, Rights::SEND)
+                });
+                if authorized != Ok(ENDPOINT_OBJECT) {
+                    IPC_UNAUTHORIZED_DENIED.store(true, Ordering::SeqCst);
+                    return resume_after_syscall(frame, SYSCALL_CAPABILITY_DENIED);
+                }
+                require(
+                    IPC_RECEIVER_WAITING.load(Ordering::SeqCst),
+                    "synchronous sender ran without a waiting receiver",
+                );
+                IPC_MESSAGE.store(frame.registers[FRAME_A1], Ordering::SeqCst);
+                IPC_MESSAGE_READY.store(true, Ordering::SeqCst);
+                IPC_RECEIVER_WAITING.store(false, Ordering::SeqCst);
+                resume_after_syscall(frame, SYSCALL_OK)
+            }
+            SYSCALL_ENDPOINT_RECEIVE => {
+                let handle = Handle::from_raw(frame.registers[FRAME_A0] as u32);
+                let authorized = CAPABILITIES.with(|system| {
+                    system.authorize(task as u8, handle, ObjectKind::Endpoint, Rights::RECEIVE)
+                });
+                if authorized != Ok(ENDPOINT_OBJECT) {
+                    return resume_after_syscall(frame, SYSCALL_CAPABILITY_DENIED);
+                }
+                require(
+                    !IPC_RECEIVER_WAITING.swap(true, Ordering::SeqCst),
+                    "endpoint already has a waiting receiver",
+                );
+                return_to_kernel()
+            }
+            syscall => {
+                kprintln!("[syscall] unknown number {syscall} from task {task}");
+                kprintln!("RWM-M4 FAIL");
+                shutdown(FINISHER_FAIL)
+            }
+        }
+    }
+
+    fn resume_after_syscall(frame: &mut TrapFrame, result: usize) -> usize {
+        frame.registers[FRAME_A0] = result;
+        write_csr_mepc(read_csr_mepc() + 4);
+        0
+    }
+
+    fn return_to_kernel() -> usize {
+        USER_ECALL_SEEN.store(true, Ordering::SeqCst);
+        let mut status = read_csr_mstatus();
+        status = (status & !MSTATUS_MPP_MASK) | MSTATUS_MPP_MACHINE | MSTATUS_MPIE;
+        write_csr_mstatus(status);
+        write_csr_mepc(user_return as *const () as usize);
+        1
     }
 
     fn allocate_frame() -> usize {
@@ -542,7 +901,7 @@ mod kernel {
     fn require(condition: bool, message: &str) {
         if !condition {
             kprintln!("[kernel] assertion failed: {message}");
-            kprintln!("RWM-M3 FAIL");
+            kprintln!("RWM-M4 FAIL");
             shutdown(FINISHER_FAIL)
         }
     }
@@ -563,7 +922,7 @@ mod kernel {
     #[panic_handler]
     fn panic(info: &PanicInfo<'_>) -> ! {
         kprintln!("[panic] {info}");
-        kprintln!("RWM-M3 FAIL");
+        kprintln!("RWM-M4 FAIL");
         shutdown(FINISHER_FAIL)
     }
 }

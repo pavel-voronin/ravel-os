@@ -5,9 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[dependencies]
+world-kernel-core.workspace = true
+
 [[bin]]
 name = "world-kernel"
 path = "src/main.rs"
 test = false
 bench = false
-
