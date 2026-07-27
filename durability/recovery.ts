@@ -1,27 +1,28 @@
 import {
+  isSystemRootRecord,
   isValidHead,
   type HeadSlot,
   type StorageState,
 } from "./records.ts";
+import {
+  assertSystemInvariants,
+  InvariantViolation,
+} from "../model/invariants.ts";
+import { ownDataProperty } from "../model/runtime-schema.ts";
 import type { SystemState } from "../model/state.ts";
-import { hashValue, InvalidJsonValue } from "../model/canonical-hash.ts";
+import { hashValue } from "../model/canonical-hash.ts";
 
 export function recoverHead(storage: StorageState): HeadSlot {
   const candidates = Object.values(storage.durableHeads)
-    .filter((head): head is HeadSlot => head !== null)
+    .filter(isValidHead)
     .filter((head) => {
-      const record = storage.durableRecords[head.rootHash];
-      if (
-        !isValidHead(head) ||
-        record === undefined ||
-        record.hash !== head.rootHash
-      ) {
-        return false;
-      }
+      const record = ownDataProperty(storage.durableRecords, head.rootHash);
+      if (!isSystemRootRecord(record, head.rootHash)) return false;
       try {
+        assertSystemInvariants(record.state);
         return hashValue(record.state) === head.rootHash;
       } catch (error) {
-        if (error instanceof InvalidJsonValue) return false;
+        if (error instanceof InvariantViolation) return false;
         throw error;
       }
     })
@@ -33,7 +34,10 @@ export function recoverHead(storage: StorageState): HeadSlot {
 
 export function recover(storage: StorageState): SystemState {
   const head = recoverHead(storage);
-  const record = storage.durableRecords[head.rootHash];
-  if (!record) throw new Error(`Missing durable root ${head.rootHash}`);
+  const record = ownDataProperty(storage.durableRecords, head.rootHash);
+  if (!isSystemRootRecord(record, head.rootHash)) {
+    throw new Error(`Missing durable root ${head.rootHash}`);
+  }
+  assertSystemInvariants(record.state);
   return structuredClone(record.state);
 }

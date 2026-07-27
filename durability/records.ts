@@ -1,4 +1,10 @@
 import { semanticId } from "../model/canonical-hash.ts";
+import {
+  assertSystemStateShape,
+  hasOwnDataProperty,
+  ownDataProperty,
+  SchemaViolation,
+} from "../model/runtime-schema.ts";
 import type { SystemState } from "../model/state.ts";
 
 export type HeadSlotName = "A" | "B";
@@ -30,6 +36,74 @@ export function headChecksum(
   return semanticId("system-head", slot, generation, rootHash);
 }
 
-export function isValidHead(head: HeadSlot): boolean {
-  return head.checksum === headChecksum(head.slot, head.generation, head.rootHash);
+function hasExactOwnKeys(value: object, expected: readonly string[]): boolean {
+  const keys = Object.keys(value).sort();
+  const wanted = [...expected].sort();
+  return (
+    keys.length === wanted.length &&
+    keys.every((key, index) => key === wanted[index])
+  );
+}
+
+function isSha256(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+}
+
+function isSemanticId(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{32}$/.test(value);
+}
+
+export function isValidHead(head: unknown): head is HeadSlot {
+  if (
+    head === null ||
+    typeof head !== "object" ||
+    Array.isArray(head) ||
+    !hasExactOwnKeys(head, ["slot", "generation", "rootHash", "checksum"])
+  ) {
+    return false;
+  }
+  const slot = ownDataProperty(head, "slot");
+  const generation = ownDataProperty(head, "generation");
+  const rootHash = ownDataProperty(head, "rootHash");
+  const checksum = ownDataProperty(head, "checksum");
+  if (
+    !hasOwnDataProperty(head, "slot") ||
+    !hasOwnDataProperty(head, "generation") ||
+    !hasOwnDataProperty(head, "rootHash") ||
+    !hasOwnDataProperty(head, "checksum") ||
+    (slot !== "A" && slot !== "B") ||
+    typeof generation !== "number" ||
+    !Number.isSafeInteger(generation) ||
+    generation < 0 ||
+    !isSha256(rootHash) ||
+    !isSemanticId(checksum)
+  ) {
+    return false;
+  }
+  return checksum === headChecksum(slot, generation, rootHash);
+}
+
+export function isSystemRootRecord(
+  value: unknown,
+  expectedHash: string,
+): value is SystemRootRecord {
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    !hasExactOwnKeys(value, ["hash", "state"]) ||
+    !hasOwnDataProperty(value, "hash") ||
+    !hasOwnDataProperty(value, "state")
+  ) {
+    return false;
+  }
+  const hash = ownDataProperty(value, "hash");
+  if (!isSha256(hash) || hash !== expectedHash) return false;
+  try {
+    assertSystemStateShape(ownDataProperty(value, "state"));
+    return true;
+  } catch (error) {
+    if (error instanceof SchemaViolation) return false;
+    throw error;
+  }
 }

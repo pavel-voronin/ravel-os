@@ -1,4 +1,5 @@
 import { hashValue } from "../model/canonical-hash.ts";
+import { assertSystemInvariants } from "../model/invariants.ts";
 import type { SystemState } from "../model/state.ts";
 import { recoverHead } from "./recovery.ts";
 import {
@@ -24,6 +25,7 @@ export interface TransitionPlan {
 }
 
 export function initializeStorage(state: SystemState): StorageState {
+  assertSystemInvariants(state);
   const rootHash = hashValue(state);
   const record: SystemRootRecord = { hash: rootHash, state: structuredClone(state) };
   const head: HeadSlot = {
@@ -45,7 +47,15 @@ export function buildTransitionPlan(
   before: SystemState,
   after: SystemState,
 ): TransitionPlan {
+  assertSystemInvariants(before);
+  assertSystemInvariants(after);
   const current = recoverHead(storage);
+  const beforeRootHash = hashValue(before);
+  if (beforeRootHash !== current.rootHash) {
+    throw new Error(
+      `Transition before-state ${beforeRootHash} does not match durable head ${current.rootHash}`,
+    );
+  }
   const slot: HeadSlotName = current.slot === "A" ? "B" : "A";
   const afterRootHash = hashValue(after);
   const record: SystemRootRecord = {
@@ -61,7 +71,7 @@ export function buildTransitionPlan(
   return {
     before,
     after,
-    beforeRootHash: current.rootHash,
+    beforeRootHash,
     afterRootHash,
     steps: [
       { kind: "BufferRoot", record },
