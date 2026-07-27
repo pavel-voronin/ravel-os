@@ -4,6 +4,7 @@ import {
   isArray,
   ownArrayForEach,
   ownArrayJoin,
+  ownArrayLength,
   ownArrayMap,
   ownArrayValue,
   sortOwnArray,
@@ -60,7 +61,8 @@ function encodeJson(
   try {
     if (isArray(value)) {
       const items: string[] = [];
-      for (let index = 0; index < value.length; index += 1) {
+      const length = ownArrayLength(value);
+      for (let index = 0; index < length; index += 1) {
         if (!Object.hasOwn(value, index)) {
           throw new InvalidJsonValue(`${path}[${index}]`, "sparse array hole");
         }
@@ -77,7 +79,7 @@ function encodeJson(
         );
       }
       const expectedKeys = new Set<string>();
-      for (let index = 0; index < value.length; index += 1) {
+      for (let index = 0; index < length; index += 1) {
         expectedKeys.add(String(index));
       }
       expectedKeys.add("length");
