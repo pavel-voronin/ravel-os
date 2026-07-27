@@ -11,6 +11,11 @@ through depth one, trusted-versus-caller fuel policy through depth one, and
 clean-versus-polluted prototype semantics for four fixed inputs. Nothing in
 this document claims global proof.
 
+M3 adds a distinct bounded hardware check: two RISC-V U-mode tasks receive
+private Sv39 mappings, and deliberate kernel reads and writes trap before
+access. This does not expand the finite V0 semantic explorer and does not yet
+constitute the M4 capability non-amplification proof.
+
 ## Summary
 
 | # | Primary enforcement | Direct curated mutant | Bounded explorer | Durability refinement |
@@ -123,12 +128,17 @@ this document claims global proof.
   accepts it only when the trusted serialized rights bitset grants that
   operation. The same module and message return `CapabilityDenied` without
   the bit, preserving the pre-turn scalar state.
+- **M3 isolation evidence:** two user tasks execute behind different Sv39
+  roots. The second task's attempted read and write of kernel text produce
+  expected hardware page faults, while equal user virtual addresses retain
+  distinct physical values.
 - **Bounded explorer:** no capability creation, transfer, attenuation, or
   revocation commands are explored.
 - **Durability:** capability tables are included in snapshots, but no
   capability-operation transition is selected.
 - **Remaining limitation:** V0A and M2 have bootstrap/turn-view capabilities
-  only; kernel derivation, transfer, deletion, and revocation remain M4 work.
+  only. M3 establishes page isolation but has no kernel capability tables;
+  derivation, transfer, deletion, and revocation remain M4 work.
 
 ## 5. Fork rebinds capabilities to an isolated child authority domain
 
@@ -355,12 +365,17 @@ this document claims global proof.
   and every user actor declaring any import is rejected before instantiation.
   Floating point and non-required WebAssembly proposals are disabled; module,
   memory, and fuel are bounded.
+- **M3 kernel evidence:** the boot nucleus accepts only QEMU-provided hart and
+  device-tree registers, ignores the device tree semantically, and uses no
+  clock, entropy, filesystem, network, environment, or firmware service as a
+  task input. UART and the test finisher are one-way demonstration boundaries.
 - **Bounded explorer:** the declared prototype subspace is covered; other
   hidden host calls are outside the finite state.
 - **Durability:** N/A.
 - **Remaining limitation:** M2 proves absence of declared host imports and
-  deterministic interpreter policy for the bounded ABI. Hardware side
-  channels and kernel isolation remain outside this layer.
+  deterministic interpreter policy for the bounded ABI. M3 has only fixed
+  built-in user programs; future uploaded userland actors, device drivers, and
+  RealityBroker adapters must preserve the same boundary.
 
 ## 17. Recovery exposes exact logical before or after
 

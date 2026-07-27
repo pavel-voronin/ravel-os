@@ -80,10 +80,21 @@ retroactively relabel any independent FAIL or weaken the release invariants.
 - The M2 gate states that host/browser reuse is not independent implementation
   agreement.
 
-## Bootable kernel
+## Bootable RISC-V nucleus
 
 - A versioned RISC-V image boots on QEMU `virt` with one command.
 - Kernel memory is isolated from user tasks.
+- Both forbidden reads and forbidden writes reach expected page faults.
+- At least two user tasks use private physical pages behind the same virtual
+  layout.
+- UART, traps, frame allocation, Sv39 paging, U-mode entry, and controlled
+  shutdown are visible in one exact transcript.
+- Three fresh virtual machines produce byte-identical normalized transcripts.
+- Missing evidence, hidden fail markers, timeouts, signals, stderr, and
+  non-zero exits cannot pass the host runner.
+
+## Capability kernel and world runtime
+
 - Frames, address spaces, tasks, endpoints, IRQs, and capabilities have
   negative access tests.
 - At least two user tasks communicate only when authority permits it.

@@ -124,6 +124,16 @@ Acceptance:
 - a user task cannot read or write kernel memory;
 - the demo visibly identifies boot, isolation, and controlled shutdown.
 
+Current result: a freestanding RV64 ELF boots directly through the QEMU
+generic loader without OpenSBI. It initializes UART, a machine trap vector, a
+monotonic 4 KiB frame allocator, and two independent Sv39 address spaces. Two
+fixed programs run in U-mode. Task B's deliberate kernel load and store both
+raise the expected page faults; both tasks then retain different values behind
+the same user virtual address. `npm run demo:kernel` explains the complete
+transcript, and `npm run determinism:m3` compares three fresh boots byte for
+byte. Clean self-gate evidence is recorded by `npm run gate:m3`; it remains
+bounded builder evidence rather than an independent audit or global proof.
+
 ## M4 — Capability microkernel
 
 Value: make authority, not global names, the basis of kernel access.

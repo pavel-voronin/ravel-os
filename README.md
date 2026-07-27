@@ -6,9 +6,11 @@ external effects cross a monotonically claimed frontier; every internal result
 has causal provenance.
 
 The repository contains the hardened v0a builder candidate, the M1 portable
-runtime, and the M2 sandbox for user-supplied WebAssembly actors. The same
-no-ambient-authority interpreter runs on the host and nested inside the browser
-WebAssembly artifact. It is intentionally not a bootable kernel yet.
+runtime, the M2 sandbox for user-supplied WebAssembly actors, and the M3
+bootable RISC-V nucleus. The same no-ambient-authority interpreter runs on the
+host and nested inside the browser WebAssembly artifact. A separate
+freestanding kernel now boots on QEMU `virt` and enforces user/kernel memory
+isolation with real RISC-V privilege modes and Sv39 page tables.
 
 ## Current scope
 
@@ -32,6 +34,12 @@ WebAssembly artifact. It is intentionally not a bootable kernel yet.
 - rejection of unavailable imports before actor execution;
 - capability validation after guest evaluation and before accepting a result;
 - browser upload and nested execution of an actual user `.wasm` module.
+- direct firmware-free RV64 ELF boot on QEMU `virt`;
+- UART, machine traps, 4 KiB frame allocation, and Sv39 page tables;
+- two U-mode tasks with distinct physical memory behind the same virtual
+  layout;
+- visible load and store page faults for forbidden kernel access;
+- byte-identical repeated boot transcripts and controlled pass/fail shutdown.
 
 The normative design is in [`docs/`](docs/). In particular,
 [`docs/INVARIANTS.md`](docs/INVARIANTS.md) defines the properties checked by
@@ -70,6 +78,19 @@ Run the sandbox-specific console demonstration with:
 npm run demo:sandbox
 ```
 
+Run the bootable RISC-V kernel demonstration with:
+
+```sh
+rustup target add riscv64gc-unknown-none-elf
+npm run demo:kernel
+```
+
+This builds a freestanding release ELF, starts one QEMU virtual machine, shows
+the real emulated UART, checks two user tasks and both forbidden kernel-memory
+accesses, and requires controlled shutdown. See
+[`docs/KERNEL_BOOT.md`](docs/KERNEL_BOOT.md) for the popular explanation and
+exact machine boundary.
+
 Run the interactive Rust/WebAssembly demonstration with:
 
 ```sh
@@ -91,6 +112,12 @@ Run the complete M2 builder gate from a clean commit with:
 npm run gate:m2
 ```
 
+Run the complete M3 builder gate from a clean commit with:
+
+```sh
+npm run gate:m3
+```
+
 Run the hardened V0A checks from a clean commit with:
 
 ```sh
@@ -103,13 +130,17 @@ and storage refinement. It writes
 `gate-results/V0A_HARDENED.json`. This is a self-gate, not an independent
 audit.
 
-## Next boundary
+## Current boundary and next step
 
 The M1 portable runtime passed its clean builder self-gate at source commit
-`7fb3b77893e47c840163d40c091733e1b586170b`. M2 implements the next promised
-boundary: source commit `0cebdc8622c7aaacc4699ce1be269c165cba6bfb`
-passed its clean builder self-gate with user module bytes executing under a
-deterministic interpreter, no host imports, and a fixed trusted policy. The
-next implementation milestone is the bootable RISC-V nucleus: QEMU `virt`,
-UART, traps, page allocation, virtual memory, user mode, and two isolated
-tasks.
+`7fb3b77893e47c840163d40c091733e1b586170b`. M2 source commit
+`0cebdc8622c7aaacc4699ce1be269c165cba6bfb` passed its clean builder self-gate
+with user module bytes executing under a deterministic interpreter, no host
+imports, and a fixed trusted policy.
+
+M3 now boots without firmware, enters two U-mode tasks, rejects kernel reads
+and writes through hardware page faults, and produces a deterministic UART
+transcript. Its clean candidate and machine result are recorded by
+`npm run gate:m3`. The next implementation milestone is M4: capability
+objects, synchronous IPC, deterministic scheduling, explicit authority
+denial, and bounded revocation.

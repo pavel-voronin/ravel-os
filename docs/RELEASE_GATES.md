@@ -170,10 +170,38 @@ Entry: M2 gate passes.
 
 Exit:
 
-- QEMU boot, UART, traps, paging, user mode, two isolated tasks;
-- reproducible boot transcript;
-- negative memory-isolation test;
-- controlled shutdown with machine-readable pass/fail marker.
+- a freestanding RV64 ELF boots directly on one QEMU `virt` hart without
+  OpenSBI or other firmware;
+- UART, machine traps, deterministic 4 KiB frame allocation, and Sv39 page
+  tables are active;
+- two tasks execute in U-mode with independent physical code, data, and stack
+  pages;
+- deliberate kernel reads and writes produce expected load/store page faults;
+- repeated fresh boots produce a byte-identical complete UART transcript;
+- controlled shutdown has a machine-readable pass/fail marker and exit status;
+- a machine-readable M3 self-gate result records the exact tested commit and
+  ELF digest.
+
+Required commands:
+
+```text
+npm ci
+npm run verify
+npm run gate:m3:kernel
+npm run determinism:m3
+npm run demo:kernel
+npm run gate:m3
+```
+
+Required artifacts:
+
+- `docs/KERNEL_BOOT.md`
+- `docs/reports/M3_BOOTABLE_RISCV_NUCLEUS_REPORT.md`
+- `gate-results/M3_BOOTABLE_RISCV_NUCLEUS.json`
+
+M3 is bounded hardware-isolation evidence for the declared QEMU/toolchain
+combination. It is not an independent audit, a physical-board portability
+claim, or the M4 capability microkernel.
 
 ## M4 — Capability microkernel
 
