@@ -1,23 +1,26 @@
-//! A deliberately small browser ABI for the first M1 vertical slice.
+//! Browser ABI for the complete portable M1 guided scenario.
 //!
-//! The browser is only a view and a source of explicit button presses. Every
-//! snapshot is reconstructed by `world-core` from a numeric stage supplied by
-//! the caller. No clock, entropy, environment value, filesystem, or network
-//! result can affect the transition result.
+//! The browser supplies only an explicit stage number. `world-core` executes
+//! the observation, actor turn, fork, claim, outcome, provenance, and trusted
+//! fuel probe. No clock, entropy, environment value, filesystem, network, or
+//! callback is imported by the resulting WebAssembly module.
 
-use world_core::{Error, IntentStatus, System, World};
+use world_core::{
+    ActorStatus, Error, FaultReason, IntentStatus, System, TurnOutcome, run_fuel_probe,
+    run_guided_scenario,
+};
 
-const DOMAIN_ID: &str = "demo-reality";
-const SOURCE_WORLD_ID: &str = "original";
 const BRANCH_A_ID: &str = "branch-a";
 const BRANCH_B_ID: &str = "branch-b";
-const INTENT_ID: &str = "demo-intent";
 
 const STATUS_ABSENT: u32 = 0;
 const STATUS_PENDING: u32 = 1;
 const STATUS_RESERVED: u32 = 2;
+const STATUS_TERMINAL: u32 = 3;
 const LOSER_NOT_ATTEMPTED: u32 = 0;
 const LOSER_FRONTIER_CONFLICT: u32 = 2;
+const OUTCOME_NOT_RECORDED: u32 = 0;
+const OUTCOME_SUCCEEDED: u32 = 1;
 const INVALID_SNAPSHOT: u32 = 1 << 31;
 
 /// Machine-readable state returned to JavaScript.
@@ -33,6 +36,8 @@ pub struct DemoSnapshot {
     pub branch_a_status: u32,
     pub branch_b_status: u32,
     pub loser_result: u32,
+    pub outcome_result: u32,
+    pub provenance_complete: bool,
 }
 
 impl DemoSnapshot {
@@ -45,6 +50,28 @@ impl DemoSnapshot {
             | (self.branch_a_status << 16)
             | (self.branch_b_status << 18)
             | (self.loser_result << 20)
+            | (self.outcome_result << 22)
+            | ((self.provenance_complete as u32) << 24)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FuelSnapshot {
+    pub required: u32,
+    pub available: u32,
+    pub faulted: bool,
+    pub intent_count: u32,
+    pub state_preserved: bool,
+}
+
+impl FuelSnapshot {
+    #[must_use]
+    pub const fn encode(self) -> u32 {
+        self.required
+            | (self.available << 8)
+            | ((self.faulted as u32) << 16)
+            | (self.intent_count << 17)
+            | ((self.state_preserved as u32) << 21)
     }
 }
 
@@ -53,6 +80,7 @@ pub enum DemoError {
     InvalidStage,
     CoreTransitionFailed,
     UnexpectedLoserResult,
+    UnexpectedFuelResult,
     SnapshotOutOfRange,
 }
 
@@ -60,67 +88,92 @@ pub enum DemoError {
 ///
 /// Stages are cumulative:
 ///
-/// - 0: one source world owns one pending intent;
-/// - 1: two isolated child worlds contain equivalent pending intents;
+/// - 0: an external observation is delivered but not executed;
+/// - 1: two forks execute equivalent actor turns and produce one semantic intent;
 /// - 2: branch A claims frontier position 1;
-/// - 3: branch B attempts the stale claim and is rejected.
+/// - 3: branch B attempts the stale claim and is rejected;
+/// - 4: the winning branch records dispatch, outcome, and causal explanation.
 pub fn snapshot_for_stage(stage: u32) -> Result<DemoSnapshot, DemoError> {
-    if stage > 3 {
+    if stage > 4 {
         return Err(DemoError::InvalidStage);
     }
-
-    let mut system = System::new(DOMAIN_ID);
-    let mut source = World::new(SOURCE_WORLD_ID, 0);
-    source.add_pending_intent(INTENT_ID);
-    system
-        .insert_world(source)
-        .map_err(|_| DemoError::CoreTransitionFailed)?;
-
-    if stage >= 1 {
-        system
-            .fork_world(SOURCE_WORLD_ID, BRANCH_A_ID)
-            .map_err(|_| DemoError::CoreTransitionFailed)?;
-        system
-            .fork_world(SOURCE_WORLD_ID, BRANCH_B_ID)
-            .map_err(|_| DemoError::CoreTransitionFailed)?;
+    let report = run_guided_scenario().map_err(|_| DemoError::CoreTransitionFailed)?;
+    if report.losing_claim_error != Error::FrontierConflict {
+        return Err(DemoError::UnexpectedLoserResult);
     }
-
-    if stage >= 2 {
-        system
-            .claim_effect(BRANCH_A_ID, INTENT_ID, 0)
-            .map_err(|_| DemoError::CoreTransitionFailed)?;
-    }
-
-    let loser_result = if stage >= 3 {
-        match system.claim_effect(BRANCH_B_ID, INTENT_ID, 0) {
-            Err(Error::FrontierConflict) => LOSER_FRONTIER_CONFLICT,
-            _ => return Err(DemoError::UnexpectedLoserResult),
-        }
+    let system = report
+        .stages
+        .get(stage as usize)
+        .ok_or(DemoError::InvalidStage)?;
+    let outcome_result = if stage >= 4 {
+        OUTCOME_SUCCEEDED
     } else {
-        LOSER_NOT_ATTEMPTED
+        OUTCOME_NOT_RECORDED
     };
 
-    let snapshot = DemoSnapshot {
+    Ok(DemoSnapshot {
         stage,
         world_count: to_u32(system.worlds.len())?,
         frontier: to_u32(system.domain.current_frontier)?,
         claim_count: to_u32(system.claims.len())?,
-        branch_a_status: intent_status(&system, BRANCH_A_ID),
-        branch_b_status: intent_status(&system, BRANCH_B_ID),
-        loser_result,
+        branch_a_status: intent_status(system, BRANCH_A_ID, &report.intent_id),
+        branch_b_status: intent_status(system, BRANCH_B_ID, &report.intent_id),
+        loser_result: if stage >= 3 {
+            LOSER_FRONTIER_CONFLICT
+        } else {
+            LOSER_NOT_ATTEMPTED
+        },
+        outcome_result,
+        provenance_complete: stage >= 4
+            && report.explanation.observation_id == "request-001"
+            && report.explanation.claim_position == Some(1),
+    })
+}
+
+pub fn fuel_snapshot() -> Result<FuelSnapshot, DemoError> {
+    let report = run_fuel_probe().map_err(|_| DemoError::CoreTransitionFailed)?;
+    let (required, available) = match report.outcome {
+        TurnOutcome::Faulted {
+            fault:
+                FaultReason::OutOfFuel {
+                    required,
+                    available,
+                },
+        } => (to_u32(required)?, to_u32(available)?),
+        _ => return Err(DemoError::UnexpectedFuelResult),
     };
-    Ok(snapshot)
+    let world = report
+        .system
+        .worlds
+        .get("fuel-world")
+        .ok_or(DemoError::CoreTransitionFailed)?;
+    let actor = world
+        .actors
+        .get("burner")
+        .ok_or(DemoError::CoreTransitionFailed)?;
+    Ok(FuelSnapshot {
+        required,
+        available,
+        faulted: actor.status == ActorStatus::Faulted && actor.dead_letters.len() == 1,
+        intent_count: to_u32(world.intents.len())?,
+        state_preserved: actor
+            .state
+            .content
+            .get("counter")
+            .and_then(|value| value.as_u64())
+            == Some(7),
+    })
 }
 
 fn to_u32(value: impl TryInto<u32>) -> Result<u32, DemoError> {
     value.try_into().map_err(|_| DemoError::SnapshotOutOfRange)
 }
 
-fn intent_status(system: &System, world_id: &str) -> u32 {
+fn intent_status(system: &System, world_id: &str, intent_id: &str) -> u32 {
     let Some(intent) = system
         .worlds
         .get(world_id)
-        .and_then(|world| world.intents.get(INTENT_ID))
+        .and_then(|world| world.intents.get(intent_id))
     else {
         return STATUS_ABSENT;
     };
@@ -128,30 +181,25 @@ fn intent_status(system: &System, world_id: &str) -> u32 {
     match intent.status {
         IntentStatus::Pending => STATUS_PENDING,
         IntentStatus::Reserved { .. } | IntentStatus::DispatchStarted { .. } => STATUS_RESERVED,
+        IntentStatus::Succeeded { .. }
+        | IntentStatus::KnownFailure { .. }
+        | IntentStatus::Ambiguous { .. } => STATUS_TERMINAL,
     }
 }
 
 fn claim_fingerprint() -> Result<u32, DemoError> {
-    let mut system = System::new(DOMAIN_ID);
-    let mut source = World::new(SOURCE_WORLD_ID, 0);
-    source.add_pending_intent(INTENT_ID);
-    system
-        .insert_world(source)
-        .map_err(|_| DemoError::CoreTransitionFailed)?;
-    system
-        .fork_world(SOURCE_WORLD_ID, BRANCH_A_ID)
-        .map_err(|_| DemoError::CoreTransitionFailed)?;
-    let claim = system
-        .claim_effect(BRANCH_A_ID, INTENT_ID, 0)
-        .map_err(|_| DemoError::CoreTransitionFailed)?;
-
-    u32::from_str_radix(&claim.id[..8], 16).map_err(|_| DemoError::CoreTransitionFailed)
+    let report = run_guided_scenario().map_err(|_| DemoError::CoreTransitionFailed)?;
+    let claim_id = report
+        .explanation
+        .claim_id
+        .ok_or(DemoError::CoreTransitionFailed)?;
+    u32::from_str_radix(&claim_id[..8], 16).map_err(|_| DemoError::CoreTransitionFailed)
 }
 
 /// Version of the tiny numeric browser ABI.
 #[unsafe(no_mangle)]
 pub extern "C" fn rwm_demo_contract_version() -> u32 {
-    1
+    2
 }
 
 /// Return a compact deterministic snapshot, or bit 31 for an invalid stage.
@@ -168,12 +216,18 @@ pub extern "C" fn rwm_demo_claim_fingerprint() -> u32 {
     claim_fingerprint().unwrap_or(0)
 }
 
+/// Return the trusted fixed-fuel negative check.
+#[unsafe(no_mangle)]
+pub extern "C" fn rwm_demo_fuel_probe() -> u32 {
+    fuel_snapshot().map(FuelSnapshot::encode).unwrap_or(0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn stages_expose_the_expected_monotonic_story() {
+    fn stages_expose_the_complete_monotonic_story() {
         assert_eq!(
             snapshot_for_stage(0),
             Ok(DemoSnapshot {
@@ -184,6 +238,8 @@ mod tests {
                 branch_a_status: STATUS_ABSENT,
                 branch_b_status: STATUS_ABSENT,
                 loser_result: LOSER_NOT_ATTEMPTED,
+                outcome_result: OUTCOME_NOT_RECORDED,
+                provenance_complete: false,
             })
         );
         assert_eq!(
@@ -196,6 +252,8 @@ mod tests {
                 branch_a_status: STATUS_PENDING,
                 branch_b_status: STATUS_PENDING,
                 loser_result: LOSER_NOT_ATTEMPTED,
+                outcome_result: OUTCOME_NOT_RECORDED,
+                provenance_complete: false,
             })
         );
         assert_eq!(
@@ -208,6 +266,8 @@ mod tests {
                 branch_a_status: STATUS_RESERVED,
                 branch_b_status: STATUS_PENDING,
                 loser_result: LOSER_NOT_ATTEMPTED,
+                outcome_result: OUTCOME_NOT_RECORDED,
+                provenance_complete: false,
             })
         );
         assert_eq!(
@@ -220,19 +280,49 @@ mod tests {
                 branch_a_status: STATUS_RESERVED,
                 branch_b_status: STATUS_PENDING,
                 loser_result: LOSER_FRONTIER_CONFLICT,
+                outcome_result: OUTCOME_NOT_RECORDED,
+                provenance_complete: false,
+            })
+        );
+        assert_eq!(
+            snapshot_for_stage(4),
+            Ok(DemoSnapshot {
+                stage: 4,
+                world_count: 3,
+                frontier: 1,
+                claim_count: 1,
+                branch_a_status: STATUS_TERMINAL,
+                branch_b_status: STATUS_PENDING,
+                loser_result: LOSER_FRONTIER_CONFLICT,
+                outcome_result: OUTCOME_SUCCEEDED,
+                provenance_complete: true,
             })
         );
     }
 
     #[test]
     fn invalid_stage_is_rejected_without_a_partial_snapshot() {
-        assert_eq!(snapshot_for_stage(4), Err(DemoError::InvalidStage));
-        assert_eq!(rwm_demo_snapshot(4), INVALID_SNAPSHOT);
+        assert_eq!(snapshot_for_stage(5), Err(DemoError::InvalidStage));
+        assert_eq!(rwm_demo_snapshot(5), INVALID_SNAPSHOT);
     }
 
     #[test]
     fn claim_fingerprint_is_stable() {
         assert_ne!(rwm_demo_claim_fingerprint(), 0);
         assert_eq!(rwm_demo_claim_fingerprint(), claim_fingerprint().unwrap());
+    }
+
+    #[test]
+    fn fuel_probe_reports_a_state_preserving_fault() {
+        assert_eq!(
+            fuel_snapshot(),
+            Ok(FuelSnapshot {
+                required: 11,
+                available: 10,
+                faulted: true,
+                intent_count: 0,
+                state_preserved: true,
+            })
+        );
     }
 }

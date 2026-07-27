@@ -68,11 +68,12 @@ Acceptance:
 - one command runs the Rust demo;
 - one command runs the browser/WASM demo without ambient WASM imports.
 
-Current progress: the fork/frontier subset runs on the host and in browser
-WebAssembly, including a visible stale-branch rejection. This is the first M1
-vertical slice, not M1 completion. Deterministic actor turns, complete
-transition conformance, fuel-bounded faults, and the full M0 provenance trace
-remain required.
+Current progress: the M1 implementation candidate runs the complete guided
+scenario on the host and in browser WebAssembly. The shared fixture compares
+the complete implemented portable transition subset, semantic identifiers,
+execution hashes, and world-head hashes. A fixed-fuel negative path consumes
+its envelope into a dead letter without changing actor state or creating an
+intent. Milestone acceptance still requires a clean `npm run gate:m1` result.
 
 ## M2 — Sandboxed WebAssembly actors
 

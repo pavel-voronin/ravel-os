@@ -57,6 +57,13 @@
                 <dd id="claim-fingerprint">—</dd>
               </div>
             </dl>
+            <div class="fuel-proof" id="fuel-proof">
+              <span class="fuel-proof-icon" aria-hidden="true">×</span>
+              <div>
+                <strong>Проверяю лимит вычислений…</strong>
+                <p>Отдельный актор пытается превысить фиксированное топливо.</p>
+              </div>
+            </div>
           </aside>
         </section>
 
@@ -71,7 +78,7 @@
 
           <nav class="step-nav" aria-label="Шаги эксперимента">
             <button class="step-pill is-current" type="button" data-stage="0">
-              <span>01</span> Намерение
+              <span>01</span> Наблюдение
             </button>
             <button class="step-pill" type="button" data-stage="1">
               <span>02</span> Развилка
@@ -81,6 +88,9 @@
             </button>
             <button class="step-pill" type="button" data-stage="3">
               <span>04</span> Проверка B
+            </button>
+            <button class="step-pill" type="button" data-stage="4">
+              <span>05</span> Объяснение
             </button>
           </nav>
 
@@ -150,14 +160,41 @@
                   <strong id="claim-count">0</strong>
                 </div>
               </div>
+
+              <div class="causal-trace" id="causal-trace">
+                <p>Почему результат существует</p>
+                <ol>
+                  <li>
+                    <span>Наблюдение</span>
+                    <strong>request-001</strong>
+                  </li>
+                  <li>
+                    <span>Актор</span>
+                    <strong>notifier</strong>
+                  </li>
+                  <li>
+                    <span>Намерение</span>
+                    <strong>82c787a…</strong>
+                  </li>
+                  <li>
+                    <span>Заявка</span>
+                    <strong>позиция #1</strong>
+                  </li>
+                  <li>
+                    <span>Свидетельство</span>
+                    <strong>Succeeded</strong>
+                  </li>
+                </ol>
+              </div>
             </div>
 
             <aside class="narrative" aria-live="polite">
               <p class="narrative-label" id="narrative-label">До развилки</p>
               <h3 id="narrative-title">Есть одно возможное действие</h3>
               <p id="narrative-body">
-                Исходный мир подготовил намерение отправить платёж. Пока это
-                только обратимая запись: снаружи ничего не произошло.
+                Исходный мир получил внешнее наблюдение и положил сообщение
+                актору. Пока это только обратимая запись: снаружи ничего не
+                произошло.
               </p>
 
               <div class="plain-proof">
@@ -185,7 +222,7 @@
             <ol id="event-log">
               <li class="is-visible">
                 <span>01</span>
-                Мир записал намерение, но не воздействовал на реальность.
+                Мир доставил наблюдение актору, но не воздействовал на реальность.
               </li>
               <li>
                 <span>02</span>
@@ -198,6 +235,10 @@
               <li>
                 <span>04</span>
                 Ветка B увидела устаревшую позицию и была отклонена.
+              </li>
+              <li>
+                <span>05</span>
+                Победитель записал исход и связал его с исходным наблюдением.
               </li>
             </ol>
           </div>
@@ -242,10 +283,11 @@
             <h2 id="honesty-title">Это уже настоящее WASM-ядро, но ещё не вся ОС.</h2>
           </div>
           <p>
-            Сейчас показаны переносимость Rust-ядра, развилка миров и
-            монопольная заявка на внешнюю границу. Реальный платёж не
-            отправляется; акторная WASM-песочница, полная причинная история и
-            загрузка на RISC-V появятся в следующих срезах.
+            Сейчас показаны переносимость Rust-ядра, детерминированный акторный
+            ход с топливом, развилка миров, монопольная заявка и причинная
+            история результата. Реальный платёж не отправляется; песочница для
+            пользовательских WASM-акторов и загрузка на RISC-V появятся в
+            следующих срезах.
           </p>
         </section>
       </main>

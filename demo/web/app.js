@@ -1,8 +1,9 @@
-const EXPECTED_CONTRACT_VERSION = 1;
+const EXPECTED_CONTRACT_VERSION = 2;
 const STATUS = {
   ABSENT: 0,
   PENDING: 1,
   RESERVED: 2,
+  TERMINAL: 3,
 };
 const LOSER_RESULT = {
   NOT_ATTEMPTED: 0,
@@ -14,7 +15,7 @@ const copy = [
     label: "До развилки",
     title: "Есть одно возможное действие",
     body:
-      "Исходный мир подготовил намерение отправить платёж. Пока это только обратимая запись: снаружи ничего не произошло.",
+      "Исходный мир получил внешнее наблюдение и положил сообщение актору. Пока это только обратимая запись: снаружи ничего не произошло.",
     next: "Разделить мир",
   },
   {
@@ -36,6 +37,13 @@ const copy = [
     title: "Второй платёж остановлен",
     body:
       "Ветка B попыталась занять уже пройденную позицию #0. Rust-ядро вернуло явный FrontierConflict и не создало вторую заявку.",
+    next: "Записать исход и объяснение",
+  },
+  {
+    label: "Причинный след",
+    title: "Результат можно объяснить",
+    body:
+      "Победившая ветвь записала успешный исход. Ядро связывает его с заявкой, акторным ходом, использованным правом и исходным внешним наблюдением.",
     next: "Повторить эксперимент",
   },
 ];
@@ -44,12 +52,14 @@ const elements = {
   status: document.querySelector("#engine-status"),
   contractVersion: document.querySelector("#contract-version"),
   claimFingerprint: document.querySelector("#claim-fingerprint"),
+  fuelProof: document.querySelector("#fuel-proof"),
   stepCounter: document.querySelector("#step-counter"),
   stepButtons: [...document.querySelectorAll("[data-stage]")],
   forkPath: document.querySelector("#fork-path"),
   branchA: document.querySelector("#branch-a"),
   branchB: document.querySelector("#branch-b"),
   reality: document.querySelector("#reality-boundary"),
+  causalTrace: document.querySelector("#causal-trace"),
   frontier: document.querySelector("#frontier-value"),
   claimCount: document.querySelector("#claim-count"),
   narrativeLabel: document.querySelector("#narrative-label"),
@@ -77,6 +87,19 @@ function decodeSnapshot(encoded) {
     branchAStatus: (value >>> 16) & 0x03,
     branchBStatus: (value >>> 18) & 0x03,
     loserResult: (value >>> 20) & 0x03,
+    outcomeResult: (value >>> 22) & 0x03,
+    provenanceComplete: ((value >>> 24) & 0x01) === 1,
+  };
+}
+
+function decodeFuelProbe(encoded) {
+  const value = encoded >>> 0;
+  return {
+    required: value & 0xff,
+    available: (value >>> 8) & 0xff,
+    faulted: ((value >>> 16) & 0x01) === 1,
+    intentCount: (value >>> 17) & 0x0f,
+    statePreserved: ((value >>> 21) & 0x01) === 1,
   };
 }
 
@@ -103,6 +126,8 @@ function branchView(element, status, role, stage) {
   cursor.textContent = winner ? "#1" : "#0";
   if (rejected) {
     intentStatus.textContent = "Отклонено";
+  } else if (status === STATUS.TERMINAL) {
+    intentStatus.textContent = "Succeeded";
   } else if (status === STATUS.RESERVED) {
     intentStatus.textContent = "Позиция #1";
   } else {
@@ -132,12 +157,23 @@ function proofFor(snapshot) {
       "Ветка B осталась на прежней картине реальности #0.",
     ];
   }
+  if (snapshot.stage === 3) {
+    return [
+      snapshot.loserResult === LOSER_RESULT.FRONTIER_CONFLICT
+        ? "Попытка ветки B завершилась FrontierConflict."
+        : "Неожиданный результат проверки ветки B.",
+      `После отказа граница осталась #${snapshot.frontier}.`,
+      `Число принятых заявок осталось равным ${snapshot.claimCount}.`,
+    ];
+  }
   return [
-    snapshot.loserResult === LOSER_RESULT.FRONTIER_CONFLICT
-      ? "Попытка ветки B завершилась FrontierConflict."
-      : "Неожиданный результат проверки ветки B.",
-    `После отказа граница осталась #${snapshot.frontier}.`,
-    `Число принятых заявок осталось равным ${snapshot.claimCount}.`,
+    snapshot.outcomeResult === 1
+      ? "У победившей заявки записан исход Succeeded."
+      : "У заявки отсутствует ожидаемый терминальный исход.",
+    snapshot.provenanceComplete
+      ? "Причинная цепочка до request-001 полностью доступна."
+      : "Причинная цепочка результата неполна.",
+    "Неудачная ветвь не получила ни заявку, ни внешний исход.",
   ];
 }
 
@@ -156,10 +192,16 @@ function render(stage) {
   ) {
     throw new Error("Отрицательная проверка произошла раньше выбранного шага");
   }
+  if (
+    stage === 4 &&
+    (snapshot.outcomeResult !== 1 || !snapshot.provenanceComplete)
+  ) {
+    throw new Error("Финальный исход не имеет полной причинной цепочки");
+  }
 
   currentStage = stage;
   document.body.dataset.stage = String(stage);
-  elements.stepCounter.textContent = `Шаг ${stage + 1} из 4`;
+  elements.stepCounter.textContent = `Шаг ${stage + 1} из 5`;
   elements.stepButtons.forEach((button) => {
     const buttonStage = Number(button.dataset.stage);
     button.classList.toggle("is-current", buttonStage === stage);
@@ -173,6 +215,10 @@ function render(stage) {
   branchView(elements.branchA, snapshot.branchAStatus, "winner", stage);
   branchView(elements.branchB, snapshot.branchBStatus, "loser", stage);
   elements.reality.classList.toggle("is-advanced", snapshot.frontier > 0);
+  elements.causalTrace.classList.toggle(
+    "is-visible",
+    snapshot.provenanceComplete,
+  );
   elements.frontier.textContent = `#${snapshot.frontier}`;
   elements.claimCount.textContent = String(snapshot.claimCount);
 
@@ -206,7 +252,8 @@ async function loadEngine() {
     if (
       typeof exports.rwm_demo_contract_version !== "function" ||
       typeof exports.rwm_demo_snapshot !== "function" ||
-      typeof exports.rwm_demo_claim_fingerprint !== "function"
+      typeof exports.rwm_demo_claim_fingerprint !== "function" ||
+      typeof exports.rwm_demo_fuel_probe !== "function"
     ) {
       throw new Error("WASM не содержит ожидаемый контракт демо");
     }
@@ -224,6 +271,24 @@ async function loadEngine() {
       .padStart(8, "0");
     elements.contractVersion.textContent = `v${version}`;
     elements.claimFingerprint.textContent = fingerprint;
+    const fuel = decodeFuelProbe(exports.rwm_demo_fuel_probe());
+    if (
+      fuel.required !== 11 ||
+      fuel.available !== 10 ||
+      !fuel.faulted ||
+      fuel.intentCount !== 0 ||
+      !fuel.statePreserved
+    ) {
+      throw new Error("Отрицательная проверка топлива вернула неверный результат");
+    }
+    elements.fuelProof.classList.add("is-verified");
+    elements.fuelProof.innerHTML = `
+      <span class="fuel-proof-icon" aria-hidden="true">✓</span>
+      <div>
+        <strong>Лимит топлива сработал: ${fuel.required} &gt; ${fuel.available}</strong>
+        <p>Состояние сохранено, внешних намерений создано: ${fuel.intentCount}.</p>
+      </div>
+    `;
     elements.status.classList.add("is-ready");
     elements.status.innerHTML =
       '<span class="engine-light" aria-hidden="true"></span>Rust/WASM готов';
@@ -246,7 +311,7 @@ async function loadEngine() {
 }
 
 elements.nextButton.addEventListener("click", () => {
-  render(currentStage === 3 ? 0 : currentStage + 1);
+  render(currentStage === 4 ? 0 : currentStage + 1);
 });
 
 elements.resetButton.addEventListener("click", () => {

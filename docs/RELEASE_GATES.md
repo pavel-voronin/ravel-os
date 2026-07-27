@@ -87,6 +87,22 @@ Entry: every concrete blocker reported through the third re-review passes
 builder verification. Independent V0A-HARDENED clearance is deferred by
 project-owner direction and remains distinct from M1 implementation progress.
 
+Required commands:
+
+```text
+npm ci
+npm run conformance:m1
+npm run determinism:m1
+npm run gate:m1:wasm
+npm run gate:m1
+```
+
+Required artifacts:
+
+- `conformance/m1-portable.json`
+- `docs/reports/M1_PORTABLE_RUNTIME_REPORT.md`
+- `gate-results/M1_PORTABLE_RUNTIME.json`
+
 Exit:
 
 - full overlapping transition agreement with the TypeScript oracle;
@@ -94,6 +110,9 @@ Exit:
 - deterministic fuel-bounded actors;
 - no ambient host authority;
 - complete human-readable M0-equivalent Rust demo.
+
+The M1 self-gate is builder evidence, not an independent audit and not a
+retroactive V0A-HARDENED label.
 
 ## M2 — Bootable RISC-V nucleus
 

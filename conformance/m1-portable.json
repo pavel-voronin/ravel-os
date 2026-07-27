@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "inputs": {
+    "domainId": "demo-reality",
+    "originalWorldId": "original",
+    "branchAId": "branch-a",
+    "branchBId": "branch-b",
+    "actorId": "notifier",
+    "actorCodeHash": "demo-notifier-v1",
+    "runtimeAbiVersion": "world-abi-v0",
+    "observationId": "request-001",
+    "observationSource": "demo-button",
+    "initialState": {
+      "handled": 0
+    },
+    "message": {
+      "kind": "emit",
+      "payload": {
+        "action": "light-demo-beacon",
+        "message": "The selected world reached the outside boundary."
+      }
+    }
+  },
+  "derived": {
+    "capabilityId": "20c273f12409a91123e7056e361dcdfa",
+    "envelopeId": "bc59acd6fde0a7f0d91f46c3441f1f50",
+    "intentId": "82c787a403f041b50400142657d8d400",
+    "claimId": "6e5495c3fc16555750a459a9bb2b3dec",
+    "outcomeEvidenceId": "780622f8d6fd7dbaaaea817688588e52",
+    "turnHistoryId": "5424c2c3f11dfb71da6fa986d6070921"
+  },
+  "afterStep": {
+    "branchAExecutionHash": "75f7f8f79108ec575292350bef0917ad26252bf766d9b9a48fe604e02802fb3c",
+    "branchBExecutionHash": "75f7f8f79108ec575292350bef0917ad26252bf766d9b9a48fe604e02802fb3c",
+    "branchAHeadHash": "cd0b11da6e02d70fa3616cfc907df94f21597b3275b3d93d733fe824df4cf9e5",
+    "branchBHeadHash": "69cbae38dc03d0dee0c741b9bbad7a7ef6f57fab32505ba5b328f499450508a0",
+    "equivalentExecution": true,
+    "branchALogicalTime": 1,
+    "branchBLogicalTime": 1
+  },
+  "final": {
+    "losingClaimError": "FrontierConflict",
+    "frontier": 1,
+    "claimCount": 1,
+    "outcome": "Succeeded",
+    "observationId": "request-001",
+    "observationSource": "demo-button",
+    "branchAExecutionHash": "d560d0f825b54c0e017edc59d0ea619f4a4e4bf6c2fbd30dfa420e31ba0d4f37",
+    "branchBExecutionHash": "75f7f8f79108ec575292350bef0917ad26252bf766d9b9a48fe604e02802fb3c",
+    "branchAHeadHash": "ee4b7e5ea64807f3ca5d850d087fc03f5b2a6cee5ed3bcfbc271f658b3f5b399",
+    "branchBHeadHash": "69cbae38dc03d0dee0c741b9bbad7a7ef6f57fab32505ba5b328f499450508a0"
+  },
+  "fuelProbe": {
+    "actorStatus": "Faulted",
+    "fault": {
+      "kind": "OutOfFuel",
+      "required": 11,
+      "available": 10
+    },
+    "logicalTime": 1,
+    "inboxLength": 0,
+    "deadLetterCount": 1,
+    "intentCount": 0,
+    "stateContent": {
+      "counter": 7
+    },
+    "executionHash": "080b8e035c6a3a225fca0347d7d266373cc1b65efcacc19a558472947934e38e",
+    "worldHeadHash": "560ffb4d396fd089beb99b2f88e5924b8a3fabf6c9f25b2896ebb05fb4ff1374"
+  },
+  "coverage": {
+    "comparedTransitions": [
+      "create_world portable projection",
+      "create_actor effect capability bootstrap",
+      "append_observation and deliver_observation",
+      "fork_world actor and capability isolation",
+      "step_actor committed effect intent",
+      "step_actor trusted OutOfFuel fault",
+      "claim_effect winner and stale rejection",
+      "mark_dispatch_started",
+      "record_effect_outcome"
+    ],
+    "comparedDerivations": [
+      "capability identifier",
+      "external delivery identifier",
+      "effect intent identifier",
+      "claim identifier",
+      "outcome evidence identifier",
+      "turn history identifier",
+      "execution state hashes",
+      "world head hashes"
+    ],
+    "outsideM1PortableScope": [
+      "actor-to-actor send",
+      "supervisor notification",
+      "operator-declared external evidence",
+      "storage publication and recovery"
+    ]
+  }
+}

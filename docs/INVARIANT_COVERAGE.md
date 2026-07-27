@@ -80,8 +80,12 @@ this document claims global proof.
   producing four stable result pairs. Other hidden host inputs remain outside
   the finite state.
 - **Durability:** N/A; publication does not establish computation determinism.
-- **Remaining limitation:** the JavaScript evaluator is trusted code, not a
-  sandbox. Absence of ambient access is not enforced until the WASM runtime.
+- **M1 portable evidence:** the independent Rust actor produces the same
+  execution and head hashes as the TypeScript projection, and its browser
+  module has zero WebAssembly imports.
+- **Remaining limitation:** the JavaScript evaluator and the current built-in
+  Rust actor definition are trusted code. User-supplied actor bytecode is not
+  accepted until the sandbox milestone.
 
 ## 3. A rejected command leaves semantic state byte-identical
 
@@ -235,12 +239,15 @@ this document claims global proof.
 - **Killing test:** `unknown commands cannot inject a caller-selected actor
   fault`, `a caller cannot override the durable actor fuel policy`, and curated
   `caller-controls-step-fuel`.
+- **M1 portable evidence:** the Rust API exposes no per-turn fuel operand; the
+  shared fixture and browser module both report `OutOfFuel(required=11,
+  available=10)` under the fixed runtime constant.
 - **Bounded explorer:** a depth-one subspace offers the normal turn and a
   caller fuel override from the same pre-state; the override is rejected.
 - **Durability:** N/A in the current gate.
 - **Remaining limitation:** the fixed budget is trusted runtime code, and
-  actor definitions are trusted functions. Sandboxed code, versioned
-  per-module policy, and ABI validation arrive in the WASM milestone.
+  actor definitions are built into the runtime. Sandboxed user modules,
+  versioned per-module policy, and ABI validation arrive in the next milestone.
 
 ## 12. Fault consumes its envelope and applies no partial delta
 
@@ -252,6 +259,9 @@ this document claims global proof.
   record the fault.
 - **Killing test:** curated `fault-applies-partial-turn-delta`; deterministic
   actor fault semantic test.
+- **M1 portable evidence:** the Rust/TS shared fuel fixture compares the
+  unchanged state content, empty inbox, one dead letter, zero intents,
+  logical-time advance, execution hash, and world-head hash.
 - **Bounded explorer:** no fault path.
 - **Durability:** successful actor turn is refined; a faulted turn is not yet a
   named durability gate case.
@@ -316,7 +326,8 @@ this document claims global proof.
 - **Enforcement location:** V0A passes explicit context fields and semantic ID
   inputs. Descriptor-derived snapshots, Proxy rejection, own-field,
   own-record-map, and descriptor/index array access prevent caller objects from
-  supplying hidden semantic values; there is no enforcement sandbox.
+  supplying hidden semantic values. The M1 Rust core is `no_std` compatible,
+  and the browser artifact exposes zero WebAssembly imports.
 - **Positive scenario:** three fresh processes produce identical IDs, hashes,
   and trace; prototype pollution leaves the four declared adversarial inputs
   unchanged, and Proxy descriptor traps are not invoked.
@@ -325,11 +336,15 @@ this document claims global proof.
 - **Killing test:** curated `semantic-id-uses-host-nondeterminism` and
   `prototype-inherited-discriminant` plus
   `array-prototype-controls-semantics`; three-run deterministic gate.
+- **M1 portable evidence:** three host processes produce a byte-identical
+  complete transcript; repeated browser snapshots are identical; automated
+  inspection requires the WASM import list to be empty.
 - **Bounded explorer:** the declared prototype subspace is covered; other
   hidden host calls are outside the finite state.
 - **Durability:** N/A.
-- **Remaining limitation:** this invariant is modeled, not securely enforced,
-  until fuel-bounded WebAssembly actors have no ambient imports.
+- **Remaining limitation:** ambient imports are absent for the built-in
+  portable runtime, but arbitrary user-supplied actor modules are not yet
+  admitted or validated by a sandbox.
 
 ## 17. Recovery exposes exact logical before or after
 

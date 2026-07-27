@@ -5,9 +5,10 @@ machine. Durable computation happens as atomic actor turns; worlds can fork;
 external effects cross a monotonically claimed frontier; every internal result
 has causal provenance.
 
-The repository contains the hardened v0a builder candidate plus the first M1
-vertical slice: the independent Rust core now runs in a host process and as a
-browser WebAssembly module. It is intentionally not a kernel yet.
+The repository contains the hardened v0a builder candidate plus the M1 portable
+runtime candidate: the independent Rust core now runs the complete guided
+scenario in a host process and as a browser WebAssembly module. It is
+intentionally not a kernel yet.
 
 ## Current scope
 
@@ -21,6 +22,9 @@ browser WebAssembly module. It is intentionally not a kernel yet.
 - one atomic `SystemHead` over worlds and external commitments;
 - bounded semantic exploration and crash-prefix refinement tests.
 - an independent `no_std`-compatible Rust core for fork and frontier claims;
+- deterministic fixed-fuel actor turns and state-preserving faults in Rust;
+- TS↔Rust agreement for the portable transition subset, execution hashes, and
+  world-head hashes;
 - a browser-loaded Rust/WebAssembly scenario with no ambient imports.
 
 The normative design is in [`docs/`](docs/). In particular,
@@ -61,9 +65,11 @@ npm run demo:web
 ```
 
 The last command builds the real `wasm32-unknown-unknown` module, prints a local
-URL, and serves a four-step Russian-language experiment. It visibly forks one
-intent into two worlds, gives branch A the only next external position, and
-shows branch B being rejected without creating a second claim.
+URL, and serves a five-step Russian-language experiment. It visibly delivers
+an observation, executes an actor in two forks, gives branch A the only next
+external position, rejects branch B, and explains the winning outcome. A
+separate visible negative check shows an over-budget actor faulting without
+changing state or producing an external intent.
 
 Run the hardened V0A checks from a clean commit with:
 
@@ -79,7 +85,8 @@ audit.
 
 ## Next boundary
 
-M1 is in progress, not complete. The next slice expands the portable core from
-fork/frontier agreement to deterministic actor turns, shared transition
-fixtures, fuel-bounded faults, and a complete host↔WebAssembly transcript.
-Kernel work begins only after the portable enforcement model is stable.
+The M1 implementation candidate is complete and awaits its clean self-gate
+evidence. The next implementation milestone is a sandbox for user-supplied
+WebAssembly actors: imports are denied by construction, fuel is enforced by
+the interpreter/runtime, and replay must preserve the same state hashes.
+Bootable RISC-V work follows that enforcement milestone.
