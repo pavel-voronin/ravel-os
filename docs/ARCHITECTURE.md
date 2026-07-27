@@ -1,0 +1,96 @@
+# Architecture of Reversible World Machine 0.1
+
+The project has one thesis and three execution surfaces. Deterministic,
+reversible computation is allowed to branch and replay. Irreversible external
+commitment crosses a separate, durable, monotonic boundary.
+
+```text
+TypeScript reference model
+  transitions · invariants · bounded exploration · storage refinement
+                    │ shared fixtures
+                    ▼
+Portable Rust runtime ───────────────► Browser WebAssembly
+  world-core · world-sandbox            interactive fork/sandbox laboratory
+                    │ independent kernel projection
+                    ▼
+RISC-V U-mode world runtime
+  explicit observation over capability IPC
+                    │ syscalls
+                    ▼
+RV64 microkernel
+  traps · Sv39 · tasks · capabilities · endpoints
+                    │ fixed sector API
+                    ▼
+world-durable ─► virtio-mmio block ─► raw QEMU disk image
+  records          read/write/flush     survives process restart
+  double head
+```
+
+The TypeScript model is the authoritative executable specification. Portable
+Rust overlaps it through shared fixtures but is not copied from it line by
+line. The browser uses the portable Rust runtime and sandbox. The browser does
+not emulate or contain the RISC-V kernel.
+
+The kernel is a separate freestanding RV64 ELF. It boots without firmware,
+enters U-mode, and uses hardware page tables for isolation. The current
+U-mode world runtime is a deliberately small scalar projection of the richer
+portable model. Observation 35 arrives through a capability-authorized
+endpoint; the runtime records state 42, a fault-preserving turn, equivalent
+branches, a single frontier winner, reversible intent, and provenance.
+
+## Kernel control path
+
+1. QEMU loads the ELF at its linked physical address and starts one hart.
+2. Machine mode installs traps, a deterministic frame allocator, and Sv39
+   mappings.
+3. Fixed U-mode tasks demonstrate private memory and capability-authorized
+   endpoint rendezvous.
+4. The world task blocks until a separate observation task sends explicit
+   observation 35 through IPC.
+5. The world task computes a complete `WorldTrace`; a fault has no partial
+   state delta.
+6. If a modern virtio block device is present, the kernel enters the durable
+   M6 protocol. Otherwise it preserves the earlier diskless M5 transcript.
+
+## Durable publication path
+
+`world-durable` separates logical state changes from storage microsteps.
+Logical methods validate actor state, frontier ownership, dispatch, and
+outcome rules before an I/O plan exists. Publication then performs only:
+
+```text
+write immutable root → flush root → write inactive head → atomic head flush
+```
+
+Head slots A and B alternate by generation. Recovery validates each candidate
+independently, follows its root hash, decodes the exact schema, checks logical
+invariants, and chooses the valid highest generation. A newer corrupt head
+does not poison the older valid state.
+
+The RealityBroker boundary is represented by durable lifecycle state, not by
+calling an adapter from actor code. Only the claim owner with a recovered
+`DispatchStarted` and no terminal outcome may call the adapter. The release
+adapter is simulated and returns `Ambiguous`; a later boot recovers that
+uncertainty and refuses an automatic retry.
+
+## Browser path
+
+`world_wasm.wasm` has no ambient WebAssembly imports. JavaScript loads bytes,
+calls a small exported ABI, and renders the result. Actor modules uploaded by
+the user are interpreted inside the outer Rust/WASM module under fixed module,
+memory, feature, ABI, and fuel bounds. JavaScript neither evaluates the actor
+nor reimplements the world transitions.
+
+## Release path
+
+`npm run release:build` uses the pinned Rust toolchain to produce:
+
+- a freestanding RV64 kernel ELF;
+- an initially empty one-megabyte durable disk;
+- the browser WASM module and static laboratory;
+- one Node entrypoint for a three-boot kernel tour or local web server;
+- an exact size/SHA-256 manifest with no timestamp, random identifier, or host
+  path.
+
+The release gate builds this directory twice and requires byte-identical
+manifests, then runs both execution surfaces from a copied package.

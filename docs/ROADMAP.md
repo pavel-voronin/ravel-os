@@ -242,6 +242,16 @@ Acceptance:
 - every headline claim is linked to a visible demo step and an automated test;
 - release artifacts are reproducible from the tagged source.
 
+Current result: release `0.1.0` packages the freestanding RV64 ELF, a blank
+virtio world disk, the browser WASM/runtime, static interactive laboratory,
+one guided launcher, a human README, and a SHA-256 artifact manifest.
+The release gate builds twice, verifies byte-identical manifests and every
+listed file, runs the copied package through three QEMU boots, and serves and
+compiles its shipped browser WASM. Architecture, threat model, clean-checkout
+instructions, and claim-to-evidence mapping are current. Clean self-gate
+identity and the local release tag are recorded after the source candidate
+passes.
+
 ## Delivery discipline
 
 Each milestone follows the same order:

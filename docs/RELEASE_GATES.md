@@ -351,3 +351,40 @@ Exit:
 - clean-machine instructions;
 - all acceptance criteria mapped to current evidence;
 - independent adversarial audit with no unresolved release blocker.
+
+The M7 demonstration-release self-gate requires:
+
+- package version `0.1.0` and pinned Rust 1.96.0 components/targets;
+- a freestanding RV64 ELF, blank durable disk, browser WASM/static files,
+  guided launcher, package README, and per-file SHA-256 manifest;
+- two consecutive builds with byte-identical manifests;
+- every manifest size and digest verified;
+- the packaged three-boot QEMU tour run from a temporary copy;
+- packaged browser routes fetched over HTTP;
+- the shipped WASM compiled with zero ambient imports and expected exports;
+- architecture, threat-model, release, and claim-to-evidence documents.
+
+Required commands:
+
+```text
+npm ci
+npm run verify
+npm run gate:m6:kernel
+npm run gate:m2:wasm
+npm run gate:m7:release
+npm run gate:m7
+```
+
+Required artifacts:
+
+- `docs/ARCHITECTURE.md`
+- `docs/THREAT_MODEL.md`
+- `docs/CLAIM_EVIDENCE.md`
+- `docs/RELEASE.md`
+- `docs/reports/M7_DEMONSTRATION_RELEASE_REPORT.md`
+- `gate-results/M7_DEMONSTRATION_RELEASE.json`
+
+A clean M7 self-gate completes builder-owned implementation and packaging.
+It does not satisfy the independent-audit exit item by itself. Without a fresh
+independent PASS the tag is an educational demonstration release, not a
+hardened security release.
