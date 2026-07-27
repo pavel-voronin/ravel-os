@@ -254,3 +254,105 @@ test("counter evaluator ignores an inherited rights includes method", () => {
   assert.equal(clean.kind, "Committed");
   assert.deepEqual(polluted, clean);
 });
+
+test("command ingress rejects Proxy descriptors before semantic reads", () => {
+  const visibleCommand = {
+    kind: "append_observation",
+    observationId: "visible-id",
+    source: "visible-source",
+    payload: { visible: true },
+  } as const;
+  assert.equal(
+    canonicalize(visibleCommand),
+    '{"kind":"append_observation","observationId":"visible-id","payload":{"visible":true},"source":"visible-source"}',
+  );
+
+  const state = basicWorld();
+  const stateBytes = canonicalize(state);
+  for (const hiddenId of ["hidden-a", "hidden-b"]) {
+    let descriptorTrapCalls = 0;
+    const proxy = new Proxy(visibleCommand, {
+      getOwnPropertyDescriptor(target, key) {
+        descriptorTrapCalls += 1;
+        const descriptor = Reflect.getOwnPropertyDescriptor(target, key);
+        if (
+          descriptor &&
+          "value" in descriptor &&
+          key === "observationId"
+        ) {
+          return { ...descriptor, value: hiddenId };
+        }
+        return descriptor;
+      },
+    });
+
+    assert.throws(
+      () => canonicalize(proxy),
+      /Proxy objects are outside the JSON domain/,
+    );
+    assert.deepEqual(apply(state, proxy), {
+      kind: "Rejected",
+      reason: "InvalidJsonValue",
+    });
+    assert.equal(descriptorTrapCalls, 0);
+    assert.equal(canonicalize(state), stateBytes);
+  }
+});
+
+test("actor evaluation rejects a Proxy TurnContext before descriptor traps", () => {
+  const state = worldWithDeliveredMessage("proxy-turn-context", {
+    kind: "increment",
+    amount: 1,
+  });
+  const world = state.worlds.W;
+  const actor = world?.actors.counter;
+  const envelopeId = actor?.inbox[0];
+  const envelope = envelopeId ? world?.envelopes[envelopeId] : undefined;
+  assert.ok(world);
+  assert.ok(actor);
+  assert.ok(envelope);
+
+  const context: TurnContext = {
+    actorId: actor.id,
+    actorCodeHash: actor.definition.codeHash,
+    runtimeAbiVersion: actor.definition.runtimeAbiVersion,
+    durableState: actor.state.content,
+    inputEnvelope: envelope,
+    capabilityView: actor.capabilityIds.map(
+      (capabilityId) => world.capabilities[capabilityId]!,
+    ),
+    logicalTime: world.logicalTime,
+    prngSeed: "proxy-turn-context-seed",
+    fuel: V0_ACTOR_TURN_FUEL,
+    configuration: { sequencer: "single-v0" },
+  };
+  let descriptorTrapCalls = 0;
+  let exposedFuel = V0_ACTOR_TURN_FUEL;
+  const proxy = new Proxy(context, {
+    getOwnPropertyDescriptor(target, key) {
+      descriptorTrapCalls += 1;
+      const descriptor = Reflect.getOwnPropertyDescriptor(target, key);
+      if (descriptor && "value" in descriptor && key === "fuel") {
+        return { ...descriptor, value: exposedFuel };
+      }
+      return descriptor;
+    },
+  });
+
+  assert.throws(
+    () => canonicalize(proxy),
+    /Proxy objects are outside the JSON domain/,
+  );
+  const first = evaluateActor(actor.definition, proxy);
+  exposedFuel = 0;
+  const second = evaluateActor(actor.definition, proxy);
+  assert.deepEqual(first, second);
+  assert.deepEqual(first, {
+    kind: "Fault",
+    fault: {
+      kind: "DeterministicFault",
+      message: "Actor definition or TurnContext is outside canonical JSON",
+    },
+  });
+  assert.equal(descriptorTrapCalls, 0);
+});

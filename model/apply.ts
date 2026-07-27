@@ -3,7 +3,11 @@ import {
   turnPrngSeed,
   V0_ACTOR_TURN_FUEL,
 } from "./actor-machine.ts";
-import { canonicalize, InvalidJsonValue, semanticId } from "./canonical-hash.ts";
+import {
+  InvalidJsonValue,
+  semanticId,
+  snapshotCanonicalJson,
+} from "./canonical-hash.ts";
 import type { Command } from "./commands.ts";
 import { assertSystemInvariants } from "./invariants.ts";
 import {
@@ -110,9 +114,13 @@ function capId(actorId: string, kind: string, target: string): CapabilityId {
   return semanticId("capability", actorId, kind, target);
 }
 
-export function apply(input: SystemState, command: Command): ApplyResult {
+export function apply(
+  input: SystemState,
+  untrustedCommand: Command,
+): ApplyResult {
+  let command: Command;
   try {
-    canonicalize(command);
+    command = snapshotCanonicalJson(untrustedCommand) as unknown as Command;
   } catch (error) {
     if (error instanceof InvalidJsonValue) return reject("InvalidJsonValue");
     throw error;

@@ -1,4 +1,8 @@
-import { semanticId } from "./canonical-hash.ts";
+import {
+  InvalidJsonValue,
+  semanticId,
+  snapshotCanonicalJson,
+} from "./canonical-hash.ts";
 import {
   isArray,
   ownArrayFind,
@@ -117,6 +121,16 @@ function contextMismatch(): TurnResult {
   };
 }
 
+function invalidCanonicalInput(): TurnResult {
+  return {
+    kind: "Fault",
+    fault: {
+      kind: "DeterministicFault",
+      message: "Actor definition or TurnContext is outside canonical JSON",
+    },
+  };
+}
+
 function effectCapability(candidate: unknown): WorldCapability | null {
   if (candidate === null || typeof candidate !== "object") return null;
   const target = ownDataProperty(candidate, "target");
@@ -164,9 +178,23 @@ function outOfFuel(required: number, available: number): TurnResult {
 }
 
 export function evaluateActor(
-  definition: ActorDefinition,
-  context: TurnContext,
+  untrustedDefinition: ActorDefinition,
+  untrustedContext: TurnContext,
 ): TurnResult {
+  let definition: ActorDefinition;
+  let context: TurnContext;
+  try {
+    definition = snapshotCanonicalJson(
+      untrustedDefinition,
+    ) as unknown as ActorDefinition;
+    context = snapshotCanonicalJson(
+      untrustedContext,
+    ) as unknown as TurnContext;
+  } catch (error) {
+    if (error instanceof InvalidJsonValue) return invalidCanonicalInput();
+    throw error;
+  }
+
   const definitionKind = ownDataProperty(definition, "kind");
   const definitionCodeHash = ownDataProperty(definition, "codeHash");
   const definitionRuntimeAbiVersion = ownDataProperty(

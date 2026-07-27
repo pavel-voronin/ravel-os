@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isProxy } from "node:util/types";
 import {
   appendOwnArrayValue,
   isArray,
@@ -32,26 +33,42 @@ export class InvalidJsonValue extends TypeError {
 }
 
 export function canonicalize(value: unknown): string {
-  return encodeJson(value, "$", new Set<object>());
+  return snapshotAndEncodeJson(value, "$", new Set<object>()).encoded;
 }
 
-function encodeJson(
+export function snapshotCanonicalJson(value: unknown): JsonValue {
+  return snapshotAndEncodeJson(value, "$", new Set<object>()).snapshot;
+}
+
+export function isProxyObject(value: unknown): boolean {
+  return value !== null && typeof value === "object" && isProxy(value);
+}
+
+interface SnapshotEncoding {
+  readonly snapshot: JsonValue;
+  readonly encoded: string;
+}
+
+function snapshotAndEncodeJson(
   value: unknown,
   path: string,
   ancestors: Set<object>,
-): string {
-  if (value === null) return "null";
+): SnapshotEncoding {
+  if (value === null) return { snapshot: null, encoded: "null" };
   if (typeof value === "string" || typeof value === "boolean") {
-    return JSON.stringify(value);
+    return { snapshot: value, encoded: JSON.stringify(value) };
   }
   if (typeof value === "number") {
     if (!Number.isFinite(value)) {
       throw new InvalidJsonValue(path, "number must be finite");
     }
-    return JSON.stringify(value);
+    return { snapshot: value, encoded: JSON.stringify(value) };
   }
   if (typeof value !== "object") {
     throw new InvalidJsonValue(path, `${typeof value} is outside the JSON domain`);
+  }
+  if (isProxy(value)) {
+    throw new InvalidJsonValue(path, "Proxy objects are outside the JSON domain");
   }
   if (ancestors.has(value)) {
     throw new InvalidJsonValue(path, "cyclic references are not JSON");
@@ -60,23 +77,26 @@ function encodeJson(
   ancestors.add(value);
   try {
     if (isArray(value)) {
+      const snapshot: JsonValue[] = [];
       const items: string[] = [];
       const length = ownArrayLength(value);
       for (let index = 0; index < length; index += 1) {
-        if (!Object.hasOwn(value, index)) {
-          throw new InvalidJsonValue(`${path}[${index}]`, "sparse array hole");
-        }
-        const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+        const descriptor = getOwnPropertyDescriptor(value, String(index));
         if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
           throw new InvalidJsonValue(
             `${path}[${index}]`,
-            "array item must be an enumerable data property",
+            descriptor
+              ? "array item must be an enumerable data property"
+              : "sparse array hole",
           );
         }
-        appendOwnArrayValue(
-          items,
-          encodeJson(descriptor.value, `${path}[${index}]`, ancestors),
+        const item = snapshotAndEncodeJson(
+          descriptor.value,
+          `${path}[${index}]`,
+          ancestors,
         );
+        appendOwnArrayValue(snapshot, item.snapshot);
+        appendOwnArrayValue(items, item.encoded);
       }
       const expectedKeys = new Set<string>();
       for (let index = 0; index < length; index += 1) {
@@ -88,29 +108,41 @@ function encodeJson(
           throw new InvalidJsonValue(path, "array has a non-JSON property");
         }
       });
-      return `[${ownArrayJoin(items, ",")}]`;
+      return {
+        snapshot,
+        encoded: `[${ownArrayJoin(items, ",")}]`,
+      };
     }
 
     const prototype = Object.getPrototypeOf(value);
     if (prototype !== Object.prototype && prototype !== null) {
       throw new InvalidJsonValue(path, "object must have a plain prototype");
     }
+    const snapshot: Record<string, JsonValue> = {};
     const entries: [string, string][] = [];
     ownArrayForEach(Reflect.ownKeys(value), (key) => {
       if (typeof key !== "string") {
         throw new InvalidJsonValue(path, "symbol-keyed properties are not JSON");
       }
-      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      const descriptor = getOwnPropertyDescriptor(value, key);
       if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
         throw new InvalidJsonValue(
           `${path}.${key}`,
           "object member must be an enumerable data property",
         );
       }
-      appendOwnArrayValue(entries, [
-        key,
-        encodeJson(descriptor.value, `${path}.${key}`, ancestors),
-      ]);
+      const member = snapshotAndEncodeJson(
+        descriptor.value,
+        `${path}.${key}`,
+        ancestors,
+      );
+      defineProperty(snapshot, key, {
+        value: member.snapshot,
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
+      appendOwnArrayValue(entries, [key, member.encoded]);
     });
     sortOwnArray(entries, (leftEntry, rightEntry) => {
       const left = ownArrayValue(leftEntry, 0);
@@ -122,7 +154,10 @@ function encodeJson(
       const encoded = ownArrayValue(entry, 1);
       return `${JSON.stringify(key)}:${encoded}`;
     });
-    return `{${ownArrayJoin(encodedEntries, ",")}}`;
+    return {
+      snapshot,
+      encoded: `{${ownArrayJoin(encodedEntries, ",")}}`,
+    };
   } finally {
     ancestors.delete(value);
   }

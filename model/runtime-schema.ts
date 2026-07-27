@@ -1,4 +1,8 @@
-import { canonicalize, InvalidJsonValue } from "./canonical-hash.ts";
+import {
+  canonicalize,
+  InvalidJsonValue,
+  isProxyObject,
+} from "./canonical-hash.ts";
 import type { Command } from "./commands.ts";
 import {
   isArray,
@@ -28,7 +32,13 @@ export class SchemaViolation extends TypeError {
 }
 
 export function ownDataProperty(value: unknown, key: string): unknown {
-  if (value === null || typeof value !== "object") return undefined;
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    isProxyObject(value)
+  ) {
+    return undefined;
+  }
   const descriptor = getOwnPropertyDescriptor(value, key);
   return descriptor && descriptor.enumerable && "value" in descriptor
     ? descriptor.value
@@ -36,7 +46,13 @@ export function ownDataProperty(value: unknown, key: string): unknown {
 }
 
 export function hasOwnDataProperty(value: unknown, key: string): boolean {
-  if (value === null || typeof value !== "object") return false;
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    isProxyObject(value)
+  ) {
+    return false;
+  }
   const descriptor = getOwnPropertyDescriptor(value, key);
   return Boolean(descriptor?.enumerable && "value" in descriptor);
 }

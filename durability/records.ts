@@ -1,4 +1,7 @@
-import { semanticId } from "../model/canonical-hash.ts";
+import {
+  isProxyObject,
+  semanticId,
+} from "../model/canonical-hash.ts";
 import {
   isArray,
   ownArrayEvery,
@@ -73,6 +76,7 @@ export function isValidHead(head: unknown): head is HeadSlot {
   if (
     head === null ||
     typeof head !== "object" ||
+    isProxyObject(head) ||
     isArray(head) ||
     !hasExactOwnKeys(head, ["slot", "generation", "rootHash", "checksum"])
   ) {
@@ -106,6 +110,7 @@ export function isSystemRootRecord(
   if (
     value === null ||
     typeof value !== "object" ||
+    isProxyObject(value) ||
     isArray(value) ||
     !hasExactOwnKeys(value, ["hash", "state"]) ||
     !hasOwnDataProperty(value, "hash") ||
