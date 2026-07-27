@@ -5,10 +5,10 @@ machine. Durable computation happens as atomic actor turns; worlds can fork;
 external effects cross a monotonically claimed frontier; every internal result
 has causal provenance.
 
-The repository contains the hardened v0a builder candidate plus the M1 portable
-runtime candidate: the independent Rust core now runs the complete guided
-scenario in a host process and as a browser WebAssembly module. It is
-intentionally not a kernel yet.
+The repository contains the hardened v0a builder candidate, the M1 portable
+runtime, and the M2 sandbox for user-supplied WebAssembly actors. The same
+no-ambient-authority interpreter runs on the host and nested inside the browser
+WebAssembly artifact. It is intentionally not a bootable kernel yet.
 
 ## Current scope
 
@@ -26,6 +26,12 @@ intentionally not a kernel yet.
 - TS↔Rust agreement for the portable transition subset, execution hashes, and
   world-head hashes;
 - a browser-loaded Rust/WebAssembly scenario with no ambient imports.
+- a `no_std`-compatible interpreter for user actor WebAssembly;
+- fixed module, memory, feature, and fuel limits;
+- an explicit binary `TurnContext`/`TurnResult` ABI;
+- rejection of unavailable imports before actor execution;
+- capability validation after guest evaluation and before accepting a result;
+- browser upload and nested execution of an actual user `.wasm` module.
 
 The normative design is in [`docs/`](docs/). In particular,
 [`docs/INVARIANTS.md`](docs/INVARIANTS.md) defines the properties checked by
@@ -58,6 +64,12 @@ Run the portable Rust console preview with:
 npm run demo:rust
 ```
 
+Run the sandbox-specific console demonstration with:
+
+```sh
+npm run demo:sandbox
+```
+
 Run the interactive Rust/WebAssembly demonstration with:
 
 ```sh
@@ -68,8 +80,16 @@ The last command builds the real `wasm32-unknown-unknown` module, prints a local
 URL, and serves a five-step Russian-language experiment. It visibly delivers
 an observation, executes an actor in two forks, gives branch A the only next
 external position, rejects branch B, and explains the winning outcome. A
-separate visible negative check shows an over-budget actor faulting without
-changing state or producing an external intent.
+separate M2 laboratory runs bundled sandbox actors and accepts a user `.wasm`
+file up to 64 KiB. It visibly demonstrates a successful turn, an explicitly
+authorized effect result, capability denial, unavailable-import denial, and
+fuel exhaustion without partial state.
+
+Run the complete M2 builder gate from a clean commit with:
+
+```sh
+npm run gate:m2
+```
 
 Run the hardened V0A checks from a clean commit with:
 
@@ -86,8 +106,8 @@ audit.
 ## Next boundary
 
 The M1 portable runtime passed its clean builder self-gate at source commit
-`7fb3b77893e47c840163d40c091733e1b586170b`. The next implementation
-milestone is a sandbox for user-supplied WebAssembly actors: imports are denied
-by construction, fuel is enforced by the interpreter/runtime, and replay must
-preserve the same state hashes. Bootable RISC-V work follows that enforcement
-milestone.
+`7fb3b77893e47c840163d40c091733e1b586170b`. M2 implements the next promised
+boundary: user module bytes execute under a deterministic interpreter with no
+host imports and a fixed trusted policy. The next implementation milestone is
+the bootable RISC-V nucleus: QEMU `virt`, UART, traps, page allocation, virtual
+memory, user mode, and two isolated tasks.

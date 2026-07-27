@@ -61,6 +61,25 @@ retroactively relabel any independent FAIL or weaken the release invariants.
 - Deterministic actor execution is fuel-bounded and has no ambient authority.
 - The complete guided scenario runs on the Rust host and WebAssembly targets.
 
+## Sandboxed WebAssembly actors
+
+- User-supplied module bytes are validated and interpreted, not loaded as
+  native host code.
+- Actor input and output cross one documented, deterministic serialized ABI.
+- Guest imports are empty; a module requesting unavailable host authority is
+  rejected before its turn begins.
+- Module bytes, memory, WebAssembly features, and turn execution have trusted
+  fixed bounds.
+- An endless actor deterministically reaches `OutOfFuel` without accepted
+  state or effect.
+- An effect result is accepted only when the explicit turn context contains
+  the matching right.
+- Equivalent runs produce byte-identical receipts.
+- The browser accepts an actual `.wasm` file and runs the same Rust sandbox as
+  the host.
+- The M2 gate states that host/browser reuse is not independent implementation
+  agreement.
+
 ## Bootable kernel
 
 - A versioned RISC-V image boots on QEMU `virt` with one command.

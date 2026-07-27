@@ -83,9 +83,13 @@ this document claims global proof.
 - **M1 portable evidence:** the independent Rust actor produces the same
   execution and head hashes as the TypeScript projection, and its browser
   module has zero WebAssembly imports.
-- **Remaining limitation:** the JavaScript evaluator and the current built-in
-  Rust actor definition are trusted code. User-supplied actor bytecode is not
-  accepted until the sandbox milestone.
+- **M2 sandbox evidence:** uploaded user actor bytes receive one serialized
+  explicit context under a fixed interpreter configuration. Equivalent host
+  inputs produce equal complete receipts, and the same interpreter runs
+  nested in the browser artifact.
+- **Remaining limitation:** host/browser sandbox agreement reuses one Rust
+  implementation and is not an independent oracle. The M2 scalar ABI is not
+  yet the final rich world-runtime turn context.
 
 ## 3. A rejected command leaves semantic state byte-identical
 
@@ -115,12 +119,16 @@ this document claims global proof.
   rights absent from the parent.
 - **Killing test:** curated `capability-amplifies-rights`; the M0 demo asserts
   the recorded right is exactly `SubmitIntent`.
+- **M2 sandbox evidence:** the guest may propose an effect, but the sandbox
+  accepts it only when the trusted serialized rights bitset grants that
+  operation. The same module and message return `CapabilityDenied` without
+  the bit, preserving the pre-turn scalar state.
 - **Bounded explorer:** no capability creation, transfer, attenuation, or
   revocation commands are explored.
 - **Durability:** capability tables are included in snapshots, but no
   capability-operation transition is selected.
-- **Remaining limitation:** V0A has bootstrap capabilities only; full
-  derivation and revocation semantics remain M1/M3 work.
+- **Remaining limitation:** V0A and M2 have bootstrap/turn-view capabilities
+  only; kernel derivation, transfer, deletion, and revocation remain M4 work.
 
 ## 5. Fork rebinds capabilities to an isolated child authority domain
 
@@ -242,12 +250,16 @@ this document claims global proof.
 - **M1 portable evidence:** the Rust API exposes no per-turn fuel operand; the
   shared fixture and browser module both report `OutOfFuel(required=11,
   available=10)` under the fixed runtime constant.
+- **M2 sandbox evidence:** the public `TurnInput` has no fuel field. The
+  interpreter writes fixed `M2_TURN_FUEL` into the serialized context, and an
+  endless uploaded module consumes that bound and returns deterministic
+  `OutOfFuel`.
 - **Bounded explorer:** a depth-one subspace offers the normal turn and a
   caller fuel override from the same pre-state; the override is rejected.
 - **Durability:** N/A in the current gate.
-- **Remaining limitation:** the fixed budget is trusted runtime code, and
-  actor definitions are built into the runtime. Sandboxed user modules,
-  versioned per-module policy, and ABI validation arrive in the next milestone.
+- **Remaining limitation:** the fixed budget and ABI version remain trusted
+  runtime policy. Per-module policy attenuation and scheduling above a real
+  kernel do not yet exist.
 
 ## 12. Fault consumes its envelope and applies no partial delta
 
@@ -339,12 +351,16 @@ this document claims global proof.
 - **M1 portable evidence:** three host processes produce a byte-identical
   complete transcript; repeated browser snapshots are identical; automated
   inspection requires the WASM import list to be empty.
+- **M2 sandbox evidence:** the outer browser artifact still has zero imports,
+  and every user actor declaring any import is rejected before instantiation.
+  Floating point and non-required WebAssembly proposals are disabled; module,
+  memory, and fuel are bounded.
 - **Bounded explorer:** the declared prototype subspace is covered; other
   hidden host calls are outside the finite state.
 - **Durability:** N/A.
-- **Remaining limitation:** ambient imports are absent for the built-in
-  portable runtime, but arbitrary user-supplied actor modules are not yet
-  admitted or validated by a sandbox.
+- **Remaining limitation:** M2 proves absence of declared host imports and
+  deterministic interpreter policy for the bounded ABI. Hardware side
+  channels and kernel isolation remain outside this layer.
 
 ## 17. Recovery exposes exact logical before or after
 

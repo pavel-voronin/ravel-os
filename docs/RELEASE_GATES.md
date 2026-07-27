@@ -120,9 +120,47 @@ Candidate history:
   `SELF-GATE PASS`. The exact machine-readable result is preserved separately
   from the source commit.
 
-## M2 — Bootable RISC-V nucleus
+## M2 — Sandboxed WebAssembly actors
 
 Entry: M1 gate passes.
+
+Exit:
+
+- a validated user actor module executes through a serialized
+  `TurnContext`/`TurnResult` ABI;
+- the guest has no ambient imports, clocks, network, filesystem, environment,
+  or entropy;
+- fixed module, memory, feature, and fuel limits are enforced;
+- equivalent replay produces the same complete receipt;
+- unavailable imports, missing capabilities, malformed modules, invalid ABI
+  results, and fuel exhaustion are explicit state-preserving faults;
+- the browser accepts real uploaded actor bytes and explains every visible
+  denial without relying on JavaScript semantics;
+- a machine-readable M2 self-gate result records the exact tested commit.
+
+Required commands:
+
+```text
+npm ci
+npm run determinism:m2
+npm run gate:m2:wasm
+npm run demo:sandbox
+npm run gate:m2
+```
+
+Required artifacts:
+
+- `docs/SANDBOX_ABI.md`
+- `docs/reports/M2_SANDBOXED_WASM_ACTORS_REPORT.md`
+- `gate-results/M2_SANDBOXED_WASM_ACTORS.json`
+
+The host and browser reuse `world-sandbox`; replay agreement between them is
+not independent implementation agreement. The M2 self-gate is builder
+evidence and does not relabel the deferred V0A audit.
+
+## M3 — Bootable RISC-V nucleus
+
+Entry: M2 gate passes.
 
 Exit:
 
@@ -131,7 +169,7 @@ Exit:
 - negative memory-isolation test;
 - controlled shutdown with machine-readable pass/fail marker.
 
-## M3 — Capability microkernel
+## M4 — Capability microkernel
 
 Entry: boot nucleus gate passes.
 
@@ -142,17 +180,27 @@ Exit:
 - deterministic single-core scheduling;
 - user-visible authority demo.
 
-## M4 — World runtime and persistence
+## M5 — World runtime on the kernel
 
 Entry: capability kernel gate passes.
 
 Exit:
 
-- actor runtime above kernel IPC;
-- durable world store and recovery;
-- fork/replay/provenance on QEMU;
-- controlled RealityBroker simulation;
-- complete end-to-end guided demo.
+- portable actor runtime above kernel IPC;
+- atomic turns, mailboxes, supervisor faults, fork, and provenance on QEMU;
+- host and kernel transcripts describe the same logical trace;
+- `world explain` resolves the kernel demonstration.
+
+## M6 — Persistence and RealityBroker
+
+Entry: the world runtime runs above the kernel capability boundary.
+
+Exit:
+
+- virtio-backed durable world store and exact before/after recovery;
+- reboot, snapshot, fork, and deterministic replay on QEMU;
+- controlled RealityBroker simulation with explicit ambiguity;
+- competing branches cannot materialize one frontier position twice.
 
 ## Release
 

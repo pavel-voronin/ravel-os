@@ -95,6 +95,17 @@ Acceptance:
 - replay produces identical state hashes;
 - the browser demo explains capability denial without implementation jargon.
 
+Current result: the `world-sandbox` crate interprets validated user
+WebAssembly under fixed module, memory, feature, and fuel limits. Guest modules
+receive a serialized scalar M2 `TurnContext`, have zero host imports, and must
+return a validated `TurnResult`. The host and browser demonstrations cover
+successful execution, equivalent replay, an authorized effect result,
+capability denial, unavailable clock-import denial, and deterministic
+`OutOfFuel`. The browser accepts actual uploaded module bytes; JavaScript does
+not reimplement sandbox semantics. Clean self-gate evidence is recorded by
+`npm run gate:m2`; it is builder evidence, not independent implementation
+agreement or global proof.
+
 ## M3 — Bootable RISC-V nucleus
 
 Value: replace host trust with a real machine protection boundary.
