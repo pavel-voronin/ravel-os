@@ -158,6 +158,12 @@ The host and browser reuse `world-sandbox`; replay agreement between them is
 not independent implementation agreement. The M2 self-gate is builder
 evidence and does not relabel the deferred V0A audit.
 
+Candidate history:
+
+- Source commit `91f37b6dec810d4c3303a19ed950aedd8226816d`
+  completed a clean `SELF-GATE PASS`. The exact machine-readable result is
+  preserved separately from the source commit.
+
 ## M3 — Bootable RISC-V nucleus
 
 Entry: M2 gate passes.

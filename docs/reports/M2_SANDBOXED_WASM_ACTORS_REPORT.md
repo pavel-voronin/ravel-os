@@ -1,7 +1,14 @@
 # Milestone report: M2 sandboxed WebAssembly actors
 
-Status: implementation complete; clean self-gate evidence is recorded
-separately after the source commit.
+Status: SELF-GATE PASS.
+
+## Identity
+
+- Tested source commit: `91f37b6dec810d4c3303a19ed950aedd8226816d`
+- Date and timezone: 2026-07-28, Asia/Makassar
+- Builder: primary development agent
+- Independent audit: not performed
+- Machine result: `gate-results/M2_SANDBOXED_WASM_ACTORS.json`
 
 ## Human-readable result
 
@@ -31,6 +38,23 @@ npm run determinism:m2
 npm run gate:m2:wasm
 npm run gate:m2
 ```
+
+The final command began from the clean source commit above and wrote the
+machine-readable result separately.
+
+## Commands and results
+
+| Command | Result |
+| --- | --- |
+| `npm ci` | PASS |
+| `npm run verify` | PASS: 48 Node/TypeScript checks and 22 Rust checks |
+| `npm run determinism:m2` | PASS: 3 byte-identical host transcripts |
+| `npm run gate:m2:wasm` | PASS: nested samples and uploaded actor |
+| `npm run demo:sandbox` | PASS: complete plain-language transcript |
+| release browser artifact | PASS: 1,915,448 bytes and zero imports |
+
+The deterministic host transcript SHA-256 was
+`671a952359ad3d26bbc53f5d856c9acab0244698cd8f5d3a01e675cc0ee19f5f`.
 
 ## Implemented boundary
 
@@ -91,3 +115,12 @@ requirements. No ADR is required.
 M3 is the bootable RISC-V nucleus on QEMU `virt`: deterministic UART boot,
 trap handling, physical frames, page tables, user mode, two isolated tasks,
 negative kernel-memory access, and controlled shutdown.
+
+## Verdict
+
+`SELF-GATE PASS`. The exact clean source candidate meets the declared M2 exit
+contract: uploaded actor bytes run inside a bounded deterministic interpreter,
+ambient imports are absent, capability and fuel denials preserve the prior
+state, equivalent replay is byte-identical, and the same implementation runs
+on host and nested browser WebAssembly. This is builder evidence, not an
+independent audit or global proof.
