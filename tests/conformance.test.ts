@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { semanticId } from "../model/canonical-hash.ts";
 import type { JsonValue } from "../model/state.ts";
+import { runDemoScenario } from "../demo/scenario.ts";
 
 interface IdentifierFixture {
   readonly name: string;
@@ -31,4 +32,41 @@ test("reference semantic IDs match the shared Rust conformance fixture", () => {
       identifier.name,
     );
   }
+});
+
+test("reference claim race matches the shared Rust conformance fixture", () => {
+  const fixture = JSON.parse(
+    readFileSync(
+      new URL("../conformance/v0a-overlap.json", import.meta.url),
+      "utf8",
+    ),
+  ) as {
+    readonly schemaVersion: number;
+    readonly claimRace: {
+      readonly intentId: string;
+      readonly claimId: string;
+      readonly claimedPosition: number;
+      readonly loserError: string;
+      readonly finalFrontier: number;
+      readonly finalClaimCount: number;
+    };
+  };
+  const report = runDemoScenario();
+
+  assert.equal(fixture.schemaVersion, 1);
+  assert.equal(report.explanation.intentId, fixture.claimRace.intentId);
+  assert.equal(report.explanation.claim?.id, fixture.claimRace.claimId);
+  assert.equal(
+    report.explanation.claim?.position,
+    fixture.claimRace.claimedPosition,
+  );
+  assert.equal(
+    report.proof.staleBranchRejection,
+    fixture.claimRace.loserError,
+  );
+  assert.equal(report.proof.winningFrontier, fixture.claimRace.finalFrontier);
+  assert.equal(
+    Object.keys(report.finalState.claims).length,
+    fixture.claimRace.finalClaimCount,
+  );
 });

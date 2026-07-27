@@ -182,7 +182,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn semantic_ids_match_the_reference_fixture() {
+    fn conformance_semantic_ids_match_the_reference_fixture() {
         let fixture: Value =
             serde_json::from_str(include_str!("../../../conformance/m0-identifiers.json"))
                 .expect("valid conformance fixture");
@@ -200,6 +200,50 @@ mod tests {
                 identifier["name"]
             );
         }
+    }
+
+    #[test]
+    fn conformance_claim_race_matches_the_shared_fixture() {
+        let fixture: Value =
+            serde_json::from_str(include_str!("../../../conformance/v0a-overlap.json"))
+                .expect("valid overlap fixture");
+        let race = &fixture["claimRace"];
+        let domain_id = race["domainId"].as_str().expect("domain id");
+        let original_id = race["originalWorldId"].as_str().expect("original id");
+        let branch_a_id = race["branchAId"].as_str().expect("branch A id");
+        let branch_b_id = race["branchBId"].as_str().expect("branch B id");
+        let intent_id = race["intentId"].as_str().expect("intent id");
+        let expected_frontier = race["expectedFrontier"]
+            .as_u64()
+            .expect("expected frontier");
+
+        let mut system = System::new(domain_id);
+        let mut original = World::new(original_id, expected_frontier);
+        original.add_pending_intent(intent_id);
+        system.insert_world(original).expect("insert original");
+        system.fork_world(original_id, branch_a_id).expect("fork A");
+        system.fork_world(original_id, branch_b_id).expect("fork B");
+
+        let claim = system
+            .claim_effect(branch_a_id, intent_id, expected_frontier)
+            .expect("winner claim");
+        assert_eq!(claim.id, race["claimId"].as_str().expect("claim id"));
+        assert_eq!(
+            claim.position,
+            race["claimedPosition"].as_u64().expect("claim position")
+        );
+        assert_eq!(
+            system.claim_effect(branch_b_id, intent_id, expected_frontier),
+            Err(Error::FrontierConflict)
+        );
+        assert_eq!(
+            system.domain.current_frontier,
+            race["finalFrontier"].as_u64().expect("final frontier")
+        );
+        assert_eq!(
+            system.claims.len() as u64,
+            race["finalClaimCount"].as_u64().expect("claim count")
+        );
     }
 
     #[test]

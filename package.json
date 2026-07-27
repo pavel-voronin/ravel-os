@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit",
+    "conformance:v0a": "node --experimental-strip-types gate/conformance-v0a.ts",
     "demo": "node --experimental-strip-types demo/cli.ts",
     "demo:v0a": "npm run demo",
     "determinism:v0a": "node --experimental-strip-types gate/determinism-v0a.ts",

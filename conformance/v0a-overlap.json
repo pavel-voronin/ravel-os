@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "claimRace": {
+    "domainId": "demo-reality",
+    "originalWorldId": "original",
+    "branchAId": "branch-a",
+    "branchBId": "branch-b",
+    "intentId": "82c787a403f041b50400142657d8d400",
+    "expectedFrontier": 0,
+    "winner": "branch-a",
+    "claimId": "6e5495c3fc16555750a459a9bb2b3dec",
+    "claimedPosition": 1,
+    "loserError": "FrontierConflict",
+    "finalFrontier": 1,
+    "finalClaimCount": 1
+  },
+  "coverage": {
+    "comparedTransitions": [
+      "fork_world ownership isolation",
+      "claim_effect winner",
+      "claim_effect stale-branch rejection"
+    ],
+    "comparedDerivations": [
+      "external-delivery semantic ID",
+      "actor-output intent semantic ID",
+      "frontier claim semantic ID"
+    ],
+    "typescriptOnlyTransitions": [
+      "create_world full history",
+      "create_actor and bootstrap capability",
+      "append_observation",
+      "deliver_observation full envelope/provenance",
+      "step_actor success and fault",
+      "mark_dispatch_started",
+      "record_effect_outcome",
+      "declare_external_evidence",
+      "execution/history/world-head projections",
+      "storage publication and recovery"
+    ]
+  }
+}
