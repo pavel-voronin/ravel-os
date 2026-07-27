@@ -1,0 +1,13 @@
+[package]
+name = "world-kernel"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "world-kernel"
+path = "src/main.rs"
+test = false
+bench = false
+

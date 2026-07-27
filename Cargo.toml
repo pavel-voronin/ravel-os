@@ -4,6 +4,7 @@ members = [
     "rust/world-demo",
     "rust/world-sandbox",
     "rust/world-sandbox-demo",
+    "rust/world-kernel",
     "rust/world-wasm",
 ]
 resolver = "3"
