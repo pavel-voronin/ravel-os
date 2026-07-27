@@ -58,6 +58,14 @@ Audit history:
 - Source candidate `ef01d64` completed the new clean schema-3
   `SELF-GATE PASS` with those builder-side repairs. This is not an independent
   result and does not clear the gate.
+- The second re-review of source candidate `ef01d64` (with evidence-only child
+  `689e955`) returned `ADVERSARIAL RE-REVIEW FAIL`: inherited array iteration
+  and methods changed byte-identical command/evaluator results, and trusted
+  publication overflowed a maximum-safe generation into an invalid head.
+- The next repair must use own descriptor/index array semantics throughout,
+  reject generation exhaustion before planning, validate `BufferHead`, extend
+  mutants/explorer/refinement evidence, run a new clean self-gate, and receive
+  another fresh independent re-review.
 - A later self-gate does not erase or relabel the failed audit.
 
 The machine-readable result is written to:

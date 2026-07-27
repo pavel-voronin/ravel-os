@@ -20,9 +20,22 @@ Record maps had the same ambient namespace risk: identifiers such as
 `__proto__`, `constructor`, and `toString` could collide with inherited
 properties even though those properties were absent from canonical JSON.
 
+A later independent re-review found the same defect class in arrays. A
+`create_actor` command changed from `UnknownSendTarget` rejection to
+application when its byte-identical `sendTargets` array inherited an empty
+`Symbol.iterator`. A valid evaluator context changed from `Committed` to
+`InvalidCapabilityOperation` when its byte-identical rights array inherited
+`includes() => false`.
+
 ## Decision
 
 - Only own enumerable data properties are semantic JSON fields.
+- Semantic arrays are dense sequences defined by their own `length` data
+  descriptor and own enumerable index data descriptors from zero through
+  `length - 1`.
+- Semantic array traversal and membership use those descriptors directly.
+  Inherited iterators and inherited methods such as `map`, `includes`, `find`,
+  `every`, or `forEach` never supply, hide, reorder, or authorize elements.
 - Every public command variant has an exact runtime schema. Its `kind` and all
   operands must be own data properties.
 - Actor definitions, turn-context inputs, message discriminants and operands,
@@ -53,6 +66,9 @@ detail, not part of its semantic content.
 - **Freeze `Object.prototype` at startup.** Rejected because it mutates host
   process policy and does not protect objects with other permitted prototype
   arrangements or unsafe record-map keys.
+- **Require `Array.prototype` identity.** Rejected because an array's
+  allocation prototype is not canonical JSON content. Descriptor/index
+  traversal preserves one meaning for the same accepted canonical bytes.
 - **Copy every input through JSON serialization.** Rejected because it would
   be an implicit normalization boundary, would duplicate canonical traversal,
   and could hide malformed accessors or unsupported values.
@@ -70,6 +86,10 @@ now receive deterministic rejection or missing-field behavior. Identifiers
 matching `Object.prototype` names become valid own map keys rather than
 colliding with ambient host properties.
 
+Arrays with custom prototypes remain valid when their own dense elements form
+canonical JSON. Their inherited iterator and helper methods are ignored, so
+changing only the prototype cannot change command or evaluator results.
+
 Rust behavior is unchanged because `serde_json` objects do not expose a
 JavaScript prototype chain. No conformance fixture changes are required.
 
@@ -79,8 +99,12 @@ JavaScript prototype chain. No conformance fixture changes are required.
 - Public command regression under `Object.prototype.kind = "step_actor"`.
 - Missing-operand regression proving an inherited operand is not accepted.
 - Record-key regression for `__proto__`, `constructor`, and `toString`.
-- Curated `prototype-inherited-discriminant` mutant.
-- Declared bounded clean-versus-polluted prototype subspace.
+- Exact byte-identical `sendTargets` iterator and capability-rights `includes`
+  regressions.
+- Curated `prototype-inherited-discriminant` and
+  `array-prototype-controls-semantics` mutants.
+- Declared bounded clean-versus-polluted prototype subspace covering four
+  fixed pairs: two object-field cases and two array-behavior cases.
 - Full clean V0A self-gate and fresh independent re-review.
 
 ## Consequences and unresolved risks

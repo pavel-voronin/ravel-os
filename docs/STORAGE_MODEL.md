@@ -27,6 +27,9 @@ cursor in one logical transition.
   `generation`, `rootHash`, and `checksum`; the slot is `A` or `B`, generation
   is a non-negative safe integer, hashes have their required lowercase
   hexadecimal widths, and the checksum recomputes exactly.
+- A selected head at `Number.MAX_SAFE_INTEGER` exhausts V0A publication.
+  Planning rejects it before constructing `WriteRecord`; generations never
+  wrap, round, or leave the safe-integer domain.
 - Installing one slot is atomic; a torn, malformed, non-finite, or invalid slot
   is ignored without trying to interpret its root.
 - Recovery selects the valid highest-generation slot whose own root record
@@ -50,7 +53,9 @@ FlushHeadAtomically
 The plan exists only if both its before-state and after-state pass full runtime
 shape and logical invariant validation, and the before-state hash equals the
 currently recovered durable head. Invalid logical states fail before
-`WriteRecord`.
+`WriteRecord`. The computed next head must pass the complete `SystemHead`
+validator before the plan is returned, and the storage machine rejects an
+invalid head again at its buffer boundary.
 
 A crash clears all unflushed writes. For every prefix of the plan, recovery
 must return either the exact logical before-state or the exact logical

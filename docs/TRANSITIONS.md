@@ -28,6 +28,11 @@ dispatch. `kind` and every operand must be own enumerable data properties;
 unknown, missing, inherited, accessor, or extra fields are rejected without
 state change. Prototype-chain values are not commands.
 
+Array-valued operands and evaluator inputs are read only through their own
+`length` and dense own index data descriptors. Input-provided iteration and
+inherited array methods do not participate in validation, traversal,
+membership, authorization, or transition construction.
+
 Storage writes, flushes, crashes, and recovery are deliberately absent. They
 belong to the refinement model described in `STORAGE_MODEL.md`.
 

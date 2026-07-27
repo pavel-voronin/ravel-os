@@ -19,6 +19,12 @@ throw instead of being ignored.
 Thus content hashing protected bytes but did not validate the type or logical
 meaning of those bytes.
 
+A later independent re-review found that the maximum valid safe-integer
+generation was incremented without checking the result. Trusted planning
+constructed generation `9007199254740992`, all four storage microsteps
+accepted it, and recovery ignored the invalid published head and returned the
+before-state after a complete plan.
+
 ## Decision
 
 - `SystemState` has a complete exact runtime shape validator covering every
@@ -33,6 +39,12 @@ meaning of those bytes.
   invariants before hashing or constructing publication steps.
 - A transition plan additionally requires its before-state hash to equal the
   recovered durable head.
+- If the current valid head generation is `Number.MAX_SAFE_INTEGER`,
+  publication is exhausted and planning fails before any root or head storage
+  step is constructed.
+- Trusted planning validates the complete next `SystemHead` after computing
+  it. The storage machine independently rejects an invalid `BufferHead`
+  operand before buffering or publishing it.
 - Recovery considers only own durable records whose record hash, content hash,
   full state schema, and logical invariants all validate.
 - Malformed heads and invalid roots are skipped as candidates. If no candidate
@@ -77,6 +89,11 @@ broken logical relationships are invalid roots. Recovery skips them and may
 fall back to an older valid head. Importing such data requires explicit
 out-of-band repair; it is never silently normalized.
 
+There is no wraparound or automatic generation reset. A store whose selected
+head reaches the maximum safe generation requires an explicit future
+migration; V0A deterministically rejects further publication before storage
+mutation.
+
 No released persistent V0A format exists, so no automatic migration tool is
 required at this milestone.
 
@@ -90,8 +107,12 @@ required at this milestone.
   and accessor-backed malformed heads.
 - Curated `recovery-accepts-schema-invalid-root` and
   `publication-accepts-invariant-invalid-root` mutants.
+- Generation-exhaustion regression proving rejection before plan creation,
+  direct invalid-`BufferHead` rejection, and curated
+  `publication-overflows-head-generation` mutant.
 - Refinement-gate evidence for malformed head, schema-invalid root,
-  invariant-invalid root, and invalid publication rejection.
+  invariant-invalid root, invalid publication rejection, and generation
+  exhaustion before planning.
 - Existing four-transition crash-prefix refinement.
 - Full clean V0A self-gate and fresh independent re-review.
 

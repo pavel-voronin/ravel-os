@@ -2,7 +2,8 @@
 
 1. Only a committed `step_actor` changes durable actor state.
 2. Evaluation with byte-identical canonical `TurnContext` produces the same
-   result, independent of inherited prototype properties.
+   result, independent of inherited object properties, array iterators, or
+   array methods.
 3. A rejected command leaves semantic state byte-identical.
 4. World capabilities cannot be forged or strengthened by an actor turn.
 5. A fork rebinds capabilities to an isolated child authority domain and does
@@ -22,11 +23,13 @@
 14. Provenance ends at recorded external evidence or an explicit unknown boundary.
 15. Forked worlds share immutable values but never mutable container identity.
 16. No host clock, filesystem, network, environment, entropy, or prototype
-    chain enters evaluation.
+    chain, including inherited array behavior, enters evaluation.
 17. Publication and recovery accept only roots that satisfy the exact runtime
     `SystemState` schema and all logical invariants. Malformed heads and invalid
     roots are ignored during recovery; a recovered transition exposes either
-    the before-state or the complete after-state.
+    the before-state or the complete after-state. Generation exhaustion is
+    rejected before a publication plan exists, and storage never buffers an
+    invalid next head.
 
 The model checks structural invariants after every applied transition. The
 durability explorer checks invariant 17 after every publication prefix.

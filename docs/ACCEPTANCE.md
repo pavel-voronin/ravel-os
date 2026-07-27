@@ -35,9 +35,12 @@ V0A-HARDENED is accepted only when `npm run gate:v0a`:
 13. rejects per-turn caller fuel while preserving deterministic trusted
     `OutOfFuel`;
 14. produces prototype-independent results for byte-identical canonical
-    commands and actor inputs, using only own data properties;
+    commands and actor inputs, using only own object fields and own dense array
+    index descriptors rather than inherited iterators or methods;
 15. rejects invalid publication states and ignores malformed heads plus
-    schema-invalid or invariant-invalid recovery roots.
+    schema-invalid or invariant-invalid recovery roots;
+16. rejects maximum-safe-generation exhaustion before constructing storage
+    steps and refuses any invalid `BufferHead`.
 
 The successful self-gate must be followed by a fresh adversarial review before
 M1 expansion resumes.

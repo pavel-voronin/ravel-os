@@ -10,7 +10,8 @@ Every command, actor value, history payload, semantic identifier input, and
 durable root is validated at runtime as canonical JSON:
 
 - `null`, boolean, string, or finite number;
-- a dense array of canonical JSON values;
+- a dense array of canonical JSON values, whose sequence is defined by its own
+  `length` and own enumerable index data properties;
 - a plain object containing only string-keyed enumerable data properties whose
   values are canonical JSON.
 
@@ -22,8 +23,10 @@ coerced to `null` or omitted.
 
 Only own enumerable data properties are semantic fields. Inherited properties
 are never command discriminants, actor-message fields, record-map entries, or
-runtime operands. Changing `Object.prototype` therefore cannot change the
-meaning of byte-identical canonical JSON.
+runtime operands. Arrays are traversed by their own length/index descriptors;
+inherited `Symbol.iterator`, `map`, `includes`, `find`, `every`, `forEach`, and
+similar helpers are not semantic inputs. Changing an object or array prototype
+therefore cannot change the meaning of byte-identical canonical JSON.
 
 ## System
 

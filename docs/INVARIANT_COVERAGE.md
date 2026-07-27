@@ -8,7 +8,7 @@ shared intent, three possible outcomes, and traces through depth four.
 `npm run explore:v0a` also runs four declared focused subspaces:
 post-claim fork authorization through depth two, invalid observation ingress
 through depth one, trusted-versus-caller fuel policy through depth one, and
-clean-versus-polluted prototype semantics for two fixed inputs. Nothing in
+clean-versus-polluted prototype semantics for four fixed inputs. Nothing in
 this document claims global proof.
 
 ## Summary
@@ -16,7 +16,7 @@ this document claims global proof.
 | # | Primary enforcement | Direct curated mutant | Bounded explorer | Durability refinement |
 | ---: | --- | --- | --- | --- |
 | 1 | `apply(step_actor)` commit boundary | Partial fault delta (I12 overlap) | No: setup starts after turn | `step_actor` success |
-| 2 | Explicit `TurnContext`, own-field reads, canonical projection | World identity in execution hash; inherited discriminant | Dedicated prototype subspace | N/A |
+| 2 | Explicit `TurnContext`, own object/array reads, canonical projection | World identity in execution hash; inherited discriminant and array behavior | Dedicated prototype subspace | N/A |
 | 3 | Clone-then-publish `apply` | Rejected command mutates state | Yes: rejected stale claims | N/A |
 | 4 | Capability tables, evaluator checks, invariant validator | Capability right amplification | No capability operations | Snapshot only |
 | 5 | World-domain rebinding plus global claim-owner authorization | Shared containers; copied live claim authority | Dedicated post-claim fork subspace | `fork_world` |
@@ -30,8 +30,8 @@ this document claims global proof.
 | 13 | Creator/reachability and claim-owner lifecycle validation | Missing delivery edge; copied live claim authority | Main tree plus post-claim fork | Representative snapshots |
 | 14 | Evidence records and explicit uncertainty text | Not curated | Evidence structure only | Outcome snapshot |
 | 15 | Deep fork and isolated containers | Shared mutable fork containers | Not an identity check | `fork_world` value state |
-| 16 | Explicit inputs plus own-field and own-map access | Host-random semantic ID; inherited discriminant | Dedicated prototype subspace | N/A |
-| 17 | Full runtime state/head/root schemas, invariants, checksums, content hashes | Split publication; corrupt/non-JSON/schema-invalid/invariant-invalid roots | Invalid-ingress subspace | Four transitions plus invalid candidates/publication |
+| 16 | Explicit inputs plus own-field, own-map, and descriptor/index array access | Host-random semantic ID; inherited discriminant and array behavior | Dedicated prototype subspace | N/A |
+| 17 | Full runtime state/head/root schemas, invariants, checksums, content hashes, generation bound | Split publication; corrupt/non-JSON/schema-invalid/invariant-invalid roots; generation overflow | Invalid-ingress subspace | Four transitions plus invalid candidates/publication/exhaustion |
 
 ## 1. Only committed `step_actor` changes durable actor state
 
@@ -55,22 +55,26 @@ this document claims global proof.
 
 - **Enforcement location:** `model/actor-machine.ts` receives explicit state,
   message, capabilities, logical time, PRNG seed, fuel, ABI, and configuration.
-  It reads semantic fields as own data properties; semantic record maps ignore
+  It reads semantic object fields as own data properties, semantic arrays
+  through own dense index descriptors, and semantic record maps without
   inherited entries; semantic hashing excludes world history.
 - **Positive scenario:** two forks process the same envelope and obtain equal
   execution hashes; three fresh demo processes produce byte-identical output;
-  clean and prototype-polluted evaluation of one byte-identical context
-  produce the same deterministic fault.
+  clean and prototype-polluted evaluation of byte-identical object and array
+  contexts produce the same results.
 - **Minimal wrong implementation:** include `world_id`, wall time, or
   scheduling history in an actor result or execution hash, or read an inherited
-  message discriminant absent from canonical bytes.
+  message discriminant absent from canonical bytes, trust an inherited array
+  iterator, or authorize through an inherited array method.
 - **Killing test:** `equivalent forks have equal execution hashes and distinct
   histories`; curated `world-identity-pollutes-execution-hash` and
-  `prototype-inherited-discriminant`.
-- **Bounded explorer:** four evaluations compare one missing command
-  discriminant and one missing actor-message discriminant under clean and
-  polluted `Object.prototype`, producing two stable result pairs. Other hidden
-  host inputs remain outside the finite state.
+  `prototype-inherited-discriminant`, and
+  `array-prototype-controls-semantics`.
+- **Bounded explorer:** eight evaluations compare one missing command
+  discriminant, one missing actor-message discriminant, one command operand
+  array, and one evaluator rights array under clean and polluted prototypes,
+  producing four stable result pairs. Other hidden host inputs remain outside
+  the finite state.
 - **Durability:** N/A; publication does not establish computation determinism.
 - **Remaining limitation:** the JavaScript evaluator is trusted code, not a
   sandbox. Absence of ambient access is not enforced until the WASM runtime.
@@ -302,15 +306,17 @@ this document claims global proof.
 ## 16. Evaluation receives no ambient host authority
 
 - **Enforcement location:** V0A passes explicit context fields and semantic ID
-  inputs. Own-field and own-record-map access prevents the JavaScript prototype
-  chain from supplying semantic values; there is no enforcement sandbox.
+  inputs. Own-field, own-record-map, and descriptor/index array access prevents
+  the JavaScript prototype chain from supplying or hiding semantic values;
+  there is no enforcement sandbox.
 - **Positive scenario:** three fresh processes produce identical IDs, hashes,
-  and trace; prototype pollution leaves the two declared adversarial inputs
+  and trace; prototype pollution leaves the four declared adversarial inputs
   unchanged.
 - **Minimal wrong implementation:** incorporate host UUID, time, environment,
   random bytes, or an inherited property.
 - **Killing test:** curated `semantic-id-uses-host-nondeterminism` and
-  `prototype-inherited-discriminant`; three-run deterministic gate.
+  `prototype-inherited-discriminant` plus
+  `array-prototype-controls-semantics`; three-run deterministic gate.
 - **Bounded explorer:** the declared prototype subspace is covered; other
   hidden host calls are outside the finite state.
 - **Durability:** N/A.
@@ -326,14 +332,17 @@ this document claims global proof.
 - **Positive scenario:** every publication prefix for four representative
   transitions recovers one of the two exact logical states. Malformed heads,
   schema-invalid roots, and invariant-invalid roots fall back to the lower
-  valid head, while invalid publication is rejected before a plan exists.
+  valid head, while invalid publication and exhausted generation are rejected
+  before a plan exists.
 - **Minimal wrong implementation:** publish domain and world roots separately,
   accept a torn or malformed head, trust corrupt content, serialize `NaN` as
-  `null`, treat `{}` as a state, or publish a frontier with no claim.
+  `null`, treat `{}` as a state, publish a frontier with no claim, or increment
+  the maximum safe generation into an invalid head.
 - **Killing test:** curated `split-world-domain-publication`,
   `recovery-accepts-corrupt-root`, `canonicalizer-coerces-non-json`,
   `recovery-accepts-schema-invalid-root`, and
-  `publication-accepts-invariant-invalid-root`; durability, runtime-schema, and
+  `publication-accepts-invariant-invalid-root` plus
+  `publication-overflows-head-generation`; durability, runtime-schema, and
   strict JSON-domain tests.
 - **Bounded explorer:** a representative ingress subspace rejects `NaN`,
   infinity, `undefined`, and a sparse array. Storage microsteps use a separate
@@ -341,7 +350,7 @@ this document claims global proof.
 - **Durability:** `step_actor`, `fork_world`, `claim_effect`, and
   `record_effect_outcome`, five crash positions each; torn, malformed, corrupt,
   schema-invalid, and invariant-invalid candidates plus rejected invalid
-  publication.
+  publication and rejected generation exhaustion before planning.
 - **Remaining limitation:** storage uses whole-system snapshot records and an
   abstract atomic head slot. Canonical content hashes do not encode object
   alias identity. Filesystem, block-device flush, and power-loss behavior are
