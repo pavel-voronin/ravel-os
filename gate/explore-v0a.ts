@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
 import { apply } from "../model/apply.ts";
+import {
+  evaluateActor,
+  type TurnContext,
+  V0_ACTOR_TURN_FUEL,
+} from "../model/actor-machine.ts";
 import { canonicalize } from "../model/canonical-hash.ts";
 import type { Command } from "../model/commands.ts";
 import { explore } from "../model/explorer.ts";
@@ -9,6 +14,7 @@ import {
   dispatchStartedBranchA,
   forkedWorldsWithPendingIntent,
   intentIdIn,
+  v0aActorDefinition,
   worldWithDeliveredMessage,
 } from "../fixtures/v0a.ts";
 import type { SystemState } from "../model/state.ts";
@@ -198,6 +204,27 @@ function withPrototypeKind<T>(kind: string, operation: () => T): T {
   }
 }
 
+function withArrayPrototypeProperty<T>(
+  array: readonly unknown[],
+  key: PropertyKey,
+  value: unknown,
+  operation: () => T,
+): T {
+  const previousPrototype = Object.getPrototypeOf(array);
+  const pollutedPrototype = Object.create(previousPrototype);
+  Object.defineProperty(pollutedPrototype, key, {
+    value,
+    enumerable: false,
+    configurable: true,
+  });
+  Object.setPrototypeOf(array, pollutedPrototype);
+  try {
+    return operation();
+  } finally {
+    Object.setPrototypeOf(array, previousPrototype);
+  }
+}
+
 const prototypeCommandState = worldWithDeliveredMessage(
   "bounded-prototype-command",
   { kind: "increment", amount: 1 },
@@ -239,6 +266,101 @@ assert.equal(cleanPrototypeActor.kind, "Applied");
 if (cleanPrototypeActor.kind === "Applied") {
   assert.equal(cleanPrototypeActor.state.worlds.W?.actors.counter?.status, "Faulted");
 }
+
+const sendTargets = ["missing-target"];
+const arrayPrototypeCommand: Command = {
+  kind: "create_actor",
+  worldId: "W",
+  actorId: "array-prototype-actor",
+  definition: v0aActorDefinition,
+  initialState: { counter: 0 },
+  effectDomainId: null,
+  sendTargets,
+};
+const arrayPrototypeCommandBytes = canonicalize(arrayPrototypeCommand);
+const cleanArrayPrototypeCommand = apply(
+  basicWorld(),
+  arrayPrototypeCommand,
+);
+const pollutedArrayPrototypeCommand = withArrayPrototypeProperty(
+  sendTargets,
+  Symbol.iterator,
+  function* emptyIterator() {},
+  () => {
+    assert.equal(
+      canonicalize(arrayPrototypeCommand),
+      arrayPrototypeCommandBytes,
+    );
+    return apply(basicWorld(), arrayPrototypeCommand);
+  },
+);
+assert.deepEqual(cleanArrayPrototypeCommand, {
+  kind: "Rejected",
+  reason: "UnknownSendTarget:missing-target",
+});
+assert.deepEqual(
+  pollutedArrayPrototypeCommand,
+  cleanArrayPrototypeCommand,
+);
+
+const arrayPrototypeActorState = worldWithDeliveredMessage(
+  "bounded-array-prototype-rights",
+  {
+    kind: "emit",
+    payload: { explorer: "array-prototype-rights" },
+  },
+);
+const arrayPrototypeWorld = arrayPrototypeActorState.worlds.W;
+const arrayPrototypeActor = arrayPrototypeWorld?.actors.counter;
+const arrayPrototypeEnvelopeId = arrayPrototypeActor?.inbox[0];
+const arrayPrototypeEnvelope = arrayPrototypeEnvelopeId
+  ? arrayPrototypeWorld?.envelopes[arrayPrototypeEnvelopeId]
+  : undefined;
+assert.ok(arrayPrototypeWorld);
+assert.ok(arrayPrototypeActor);
+assert.ok(arrayPrototypeEnvelope);
+const arrayPrototypeContext: TurnContext = {
+  actorId: arrayPrototypeActor.id,
+  actorCodeHash: arrayPrototypeActor.definition.codeHash,
+  runtimeAbiVersion: arrayPrototypeActor.definition.runtimeAbiVersion,
+  durableState: arrayPrototypeActor.state.content,
+  inputEnvelope: arrayPrototypeEnvelope,
+  capabilityView: arrayPrototypeActor.capabilityIds.map(
+    (capabilityId) => arrayPrototypeWorld.capabilities[capabilityId]!,
+  ),
+  logicalTime: arrayPrototypeWorld.logicalTime,
+  prngSeed: "bounded-array-prototype-rights-seed",
+  fuel: V0_ACTOR_TURN_FUEL,
+  configuration: { sequencer: "single-v0" },
+};
+const arrayPrototypeRights =
+  arrayPrototypeContext.capabilityView[0]?.rights;
+assert.ok(arrayPrototypeRights);
+const arrayPrototypeContextBytes = canonicalize(arrayPrototypeContext);
+const cleanArrayPrototypeActor = evaluateActor(
+  arrayPrototypeActor.definition,
+  arrayPrototypeContext,
+);
+const pollutedArrayPrototypeActor = withArrayPrototypeProperty(
+  arrayPrototypeRights,
+  "includes",
+  () => false,
+  () => {
+    assert.equal(
+      canonicalize(arrayPrototypeContext),
+      arrayPrototypeContextBytes,
+    );
+    return evaluateActor(
+      arrayPrototypeActor.definition,
+      arrayPrototypeContext,
+    );
+  },
+);
+assert.equal(cleanArrayPrototypeActor.kind, "Committed");
+assert.deepEqual(
+  pollutedArrayPrototypeActor,
+  cleanArrayPrototypeActor,
+);
 
 console.log("V0A bounded exploration");
 console.log("------------------------");
@@ -286,10 +408,10 @@ console.log("");
 console.log("V0A adversarial prototype-semantics subspace");
 console.log("--------------------------------------------");
 console.log(
-  "Prototype subspace: 4 evaluations, 2 prototype-stable result pairs",
+  "Prototype subspace: 8 evaluations, 4 prototype-stable result pairs",
 );
 console.log(
-  "Scope: one missing command discriminant and one missing actor-message discriminant, each under clean and polluted Object.prototype; no global proof is claimed.",
+  "Scope: one missing command discriminant, one missing actor-message discriminant, one command operand array, and one evaluator rights array, each under clean and polluted prototypes; no global proof is claimed.",
 );
 
 if (result.stats.invariantViolations !== 0) process.exitCode = 1;

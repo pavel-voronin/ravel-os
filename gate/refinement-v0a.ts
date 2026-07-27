@@ -12,8 +12,13 @@ import {
   exploreTransitionCrashes,
   type CrashCase,
 } from "../durability/refinement.ts";
-import { headChecksum } from "../durability/records.ts";
+import {
+  headChecksum,
+  isValidHead,
+  type HeadSlot,
+} from "../durability/records.ts";
 import { recover } from "../durability/recovery.ts";
+import { executeStorageStep } from "../durability/storage-machine.ts";
 import {
   buildTransitionPlan,
   initializeStorage,
@@ -174,6 +179,58 @@ assert.throws(() =>
   ),
 );
 
+const exhaustedGenerationStorage = initializeStorage(claimBefore);
+const exhaustedGenerationHead = exhaustedGenerationStorage.durableHeads.A;
+assert.ok(exhaustedGenerationHead);
+exhaustedGenerationStorage.durableHeads.A = {
+  ...exhaustedGenerationHead,
+  generation: Number.MAX_SAFE_INTEGER,
+  checksum: headChecksum(
+    "A",
+    Number.MAX_SAFE_INTEGER,
+    exhaustedGenerationHead.rootHash,
+  ),
+};
+assert.equal(
+  isValidHead(exhaustedGenerationStorage.durableHeads.A),
+  true,
+);
+const exhaustedGenerationStorageBytes = canonicalize(
+  exhaustedGenerationStorage,
+);
+assert.throws(
+  () =>
+    buildTransitionPlan(
+      exhaustedGenerationStorage,
+      claimBefore,
+      claimAfter,
+    ),
+  /SystemHead generation exhausted/,
+);
+assert.equal(
+  canonicalize(exhaustedGenerationStorage),
+  exhaustedGenerationStorageBytes,
+);
+const overflowHead: HeadSlot = {
+  slot: "B",
+  generation: Number.MAX_SAFE_INTEGER + 1,
+  rootHash: exhaustedGenerationHead.rootHash,
+  checksum: headChecksum(
+    "B",
+    Number.MAX_SAFE_INTEGER + 1,
+    exhaustedGenerationHead.rootHash,
+  ),
+};
+assert.equal(isValidHead(overflowHead), false);
+assert.throws(
+  () =>
+    executeStorageStep(exhaustedGenerationStorage, {
+      kind: "BufferHead",
+      head: overflowHead,
+    }),
+  /Cannot buffer invalid SystemHead/,
+);
+
 console.log("V0A durability refinement");
 console.log("--------------------------");
 for (const result of results) {
@@ -187,4 +244,5 @@ console.log("Malformed head: ignored");
 console.log("Schema-invalid root: ignored");
 console.log("Invariant-invalid root: ignored");
 console.log("Invariant-invalid publication: rejected");
+console.log("Generation exhaustion: rejected before plan");
 console.log("Result: PASS");

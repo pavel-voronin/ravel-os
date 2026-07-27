@@ -14,6 +14,7 @@ import {
   forkedWorldsWithPendingIntent,
   intentIdIn,
   mustApply,
+  v0aActorDefinition,
   worldWithDeliveredMessage,
 } from "../fixtures/v0a.ts";
 import { constructNaiveSplitClaimState } from "../durability/refinement.ts";
@@ -21,10 +22,15 @@ import {
   buildTransitionPlan,
   initializeStorage,
 } from "../durability/transition-plan.ts";
-import { headChecksum } from "../durability/records.ts";
+import {
+  headChecksum,
+  isValidHead,
+  type HeadSlot,
+} from "../durability/records.ts";
 import { recover } from "../durability/recovery.ts";
 import {
   evaluateActor,
+  type TurnContext,
   turnPrngSeed,
   V0_ACTOR_TURN_FUEL,
 } from "../model/actor-machine.ts";
@@ -539,6 +545,158 @@ function cases(): readonly MutationCase[] {
 
         expectsFailure(() => buildTransitionPlan(storage, before, invalid));
         assert.match(hashValue(invalid), /^[0-9a-f]{64}$/);
+      },
+    },
+    {
+      id: "array-prototype-controls-semantics",
+      invariant: 16,
+      wrongImplementation:
+        "Command traversal trusts Symbol.iterator and evaluator authorization trusts inherited includes.",
+      killedBy:
+        "descriptor/index array traversal and exact prototype-stability regressions",
+      run: () => {
+        const sendTargets = ["missing-target"];
+        const command = {
+          kind: "create_actor",
+          worldId: "W",
+          actorId: "array-prototype-mutant",
+          definition: v0aActorDefinition,
+          initialState: { counter: 0 },
+          effectDomainId: null,
+          sendTargets,
+        } as const;
+        const commandBytes = canonicalize(command);
+        const cleanCommandResult = apply(basicWorld(), command);
+        assert.deepEqual(cleanCommandResult, {
+          kind: "Rejected",
+          reason: "UnknownSendTarget:missing-target",
+        });
+
+        const previousSendTargetsPrototype =
+          Object.getPrototypeOf(sendTargets);
+        const pollutedSendTargetsPrototype = Object.create(
+          previousSendTargetsPrototype,
+        );
+        Object.defineProperty(
+          pollutedSendTargetsPrototype,
+          Symbol.iterator,
+          {
+            value: function* emptyIterator() {},
+            enumerable: false,
+            configurable: true,
+          },
+        );
+        Object.setPrototypeOf(sendTargets, pollutedSendTargetsPrototype);
+        try {
+          assert.equal(canonicalize(command), commandBytes);
+          assert.deepEqual(apply(basicWorld(), command), cleanCommandResult);
+          assert.equal([...sendTargets].length, 0);
+        } finally {
+          Object.setPrototypeOf(sendTargets, previousSendTargetsPrototype);
+        }
+
+        const state = worldWithDeliveredMessage(
+          "array-prototype-mutant-rights",
+          {
+            kind: "emit",
+            payload: { mutation: "array-prototype-controls-semantics" },
+          },
+        );
+        const world = state.worlds.W;
+        const actor = world?.actors.counter;
+        const envelopeId = actor?.inbox[0];
+        const envelope = envelopeId
+          ? world?.envelopes[envelopeId]
+          : undefined;
+        assert.ok(world);
+        assert.ok(actor);
+        assert.ok(envelope);
+        const context: TurnContext = {
+          actorId: actor.id,
+          actorCodeHash: actor.definition.codeHash,
+          runtimeAbiVersion: actor.definition.runtimeAbiVersion,
+          durableState: actor.state.content,
+          inputEnvelope: envelope,
+          capabilityView: actor.capabilityIds.map(
+            (capabilityId) => world.capabilities[capabilityId]!,
+          ),
+          logicalTime: world.logicalTime,
+          prngSeed: "array-prototype-mutant-rights-seed",
+          fuel: V0_ACTOR_TURN_FUEL,
+          configuration: { sequencer: "single-v0" },
+        };
+        const rights = context.capabilityView[0]?.rights;
+        assert.ok(rights);
+        const contextBytes = canonicalize(context);
+        const cleanEvaluation = evaluateActor(actor.definition, context);
+        assert.equal(cleanEvaluation.kind, "Committed");
+
+        const previousRightsPrototype = Object.getPrototypeOf(rights);
+        const pollutedRightsPrototype = Object.create(
+          previousRightsPrototype,
+        );
+        Object.defineProperty(pollutedRightsPrototype, "includes", {
+          value: () => false,
+          enumerable: false,
+          configurable: true,
+        });
+        Object.setPrototypeOf(rights, pollutedRightsPrototype);
+        try {
+          assert.equal(canonicalize(context), contextBytes);
+          assert.deepEqual(
+            evaluateActor(actor.definition, context),
+            cleanEvaluation,
+          );
+          assert.equal(rights.includes("SubmitIntent"), false);
+        } finally {
+          Object.setPrototypeOf(rights, previousRightsPrototype);
+        }
+      },
+    },
+    {
+      id: "publication-overflows-head-generation",
+      invariant: 17,
+      wrongImplementation:
+        "Publication increments MAX_SAFE_INTEGER and exposes an invalid head that recovery cannot select.",
+      killedBy:
+        "pre-plan generation exhaustion guard and BufferHead validation",
+      run: () => {
+        const before = basicWorld();
+        const after = mustApply(before, {
+          kind: "fork_world",
+          sourceWorldId: "W",
+          childWorldId: "generation-mutant-after",
+        }).state;
+        const storage = initializeStorage(before);
+        const current = storage.durableHeads.A;
+        assert.ok(current);
+        storage.durableHeads.A = {
+          ...current,
+          generation: Number.MAX_SAFE_INTEGER,
+          checksum: headChecksum(
+            "A",
+            Number.MAX_SAFE_INTEGER,
+            current.rootHash,
+          ),
+        };
+        assert.equal(isValidHead(storage.durableHeads.A), true);
+        const storageBytes = canonicalize(storage);
+        expectsFailure(() =>
+          buildTransitionPlan(storage, before, after),
+        );
+        assert.equal(canonicalize(storage), storageBytes);
+
+        const overflowHead: HeadSlot = {
+          slot: "B",
+          generation: Number.MAX_SAFE_INTEGER + 1,
+          rootHash: hashValue(after),
+          checksum: headChecksum(
+            "B",
+            Number.MAX_SAFE_INTEGER + 1,
+            hashValue(after),
+          ),
+        };
+        assert.equal(isValidHead(overflowHead), false);
       },
     },
   ];

@@ -144,9 +144,10 @@ const refinementEvidenceComplete = [
   "Schema-invalid root: ignored",
   "Invariant-invalid root: ignored",
   "Invariant-invalid publication: rejected",
+  "Generation exhaustion: rejected before plan",
 ].every((line) => refinementOutput.includes(line));
 const parsersComplete =
-  mutantMatches.length === 18 &&
+  mutantMatches.length === 20 &&
   refinementMatches.length === 4 &&
   refinementEvidenceComplete;
 const status =
@@ -155,7 +156,7 @@ const status =
     : "FAIL";
 
 const gateResult = {
-  schemaVersion: 3,
+  schemaVersion: 4,
   gate: "V0A-HARDENED",
   status: `SELF-GATE ${status}`,
   independentAudit: false,
@@ -249,6 +250,9 @@ const gateResult = {
     ),
     invariantInvalidPublicationRejected: refinementOutput.includes(
       "Invariant-invalid publication: rejected",
+    ),
+    generationExhaustionRejectedBeforePlan: refinementOutput.includes(
+      "Generation exhaustion: rejected before plan",
     ),
   },
   oracle: overlap.coverage,
