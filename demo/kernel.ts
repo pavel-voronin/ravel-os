@@ -7,8 +7,8 @@ export const KERNEL_ARTIFACT =
   "target/riscv64gc-unknown-none-elf/release/world-kernel";
 
 export const EXPECTED_BOOT_TRANSCRIPT = [
-  "Reversible World Machine — M3 boot nucleus",
-  "==========================================",
+  "Reversible World Machine — M4 capability microkernel",
+  "=====================================================",
   "[boot] QEMU virt hart 0 entered machine mode",
   "[trap] machine trap vector installed",
   "[memory] deterministic 4 KiB physical frame allocator ready",
@@ -18,8 +18,17 @@ export const EXPECTED_BOOT_TRANSCRIPT = [
   "[isolation] task B kernel write denied by a store page fault",
   "[user] task B resumed and wrote private value 2",
   "[isolation] same user VA maps distinct physical frames: PASS",
+  "[objects] frame/address-space/task/endpoint/IRQ kinds registered",
+  "[capability] attenuation and transfer cannot amplify rights: PASS",
+  "[capability] deleted handles cannot regain meaning after slot reuse: PASS",
+  "[scheduler] receiver blocked at endpoint rendezvous",
+  "[ipc] endpoint capability authorized sender message 42",
+  "[ipc] receiver resumed in U-mode and accepted message 42",
+  "[capability] copied raw handle denied in another task: PASS",
+  "[scheduler] order receiver(block) -> sender -> receiver -> intruder: PASS",
+  "[revocation] budget 3 changed nothing; budget 4 removed 4 descendants",
   "[shutdown] controlled QEMU finisher",
-  "RWM-M3 PASS",
+  "RWM-M4 PASS",
   "",
 ].join("\n");
 
@@ -120,12 +129,12 @@ export function assertKernelRun(run: KernelRun): void {
   assert.equal(
     normalizeBootTranscript(run.stdout),
     EXPECTED_BOOT_TRANSCRIPT,
-    "kernel transcript differs from the complete M3 contract",
+    "kernel transcript differs from the complete current contract",
   );
 }
 
 function main(): void {
-  console.log("Building the M3 RISC-V kernel...");
+  console.log("Building the M4 RISC-V kernel...");
   buildKernel("inherit");
   console.log("Booting one virtual machine. Its UART output follows:");
   const run = bootKernel();
@@ -133,7 +142,7 @@ function main(): void {
   process.stderr.write(run.stderr);
   assertKernelRun(run);
   console.log(
-    "\nDemo check: PASS — QEMU reached user mode, enforced isolation, and shut down.",
+    "\nDemo check: PASS — QEMU enforced memory isolation and capability-controlled IPC.",
   );
 }
 

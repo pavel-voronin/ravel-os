@@ -16,7 +16,7 @@ function result(overrides: Partial<KernelRun> = {}): KernelRun {
   };
 }
 
-test("the complete M3 boot transcript is accepted", () => {
+test("the complete current boot transcript is accepted", () => {
   assert.doesNotThrow(() => assertKernelRun(result()));
 });
 
@@ -31,7 +31,22 @@ test("a transcript missing the denied kernel write is rejected", () => {
           ),
         }),
       ),
-    /complete M3 contract/,
+    /complete current contract/,
+  );
+});
+
+test("a transcript missing the copied-handle denial is rejected", () => {
+  assert.throws(
+    () =>
+      assertKernelRun(
+        result({
+          stdout: EXPECTED_BOOT_TRANSCRIPT.replace(
+            "[capability] copied raw handle denied in another task: PASS\n",
+            "",
+          ),
+        }),
+      ),
+    /complete current contract/,
   );
 });
 
@@ -41,12 +56,12 @@ test("a visible FAIL cannot be hidden behind a later PASS", () => {
       assertKernelRun(
         result({
           stdout: EXPECTED_BOOT_TRANSCRIPT.replace(
-            "RWM-M3 PASS\n",
-            "RWM-M3 FAIL\nRWM-M3 PASS\n",
+            "RWM-M4 PASS\n",
+            "RWM-M4 FAIL\nRWM-M4 PASS\n",
           ),
         }),
       ),
-    /complete M3 contract/,
+    /complete current contract/,
   );
 });
 
