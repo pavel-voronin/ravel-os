@@ -256,6 +256,50 @@ function cases(): readonly MutationCase[] {
       },
     },
     {
+      id: "fork-reuses-live-claim-authority",
+      invariant: 5,
+      wrongImplementation:
+        "A post-claim child records DispatchStarted for its parent's claim.",
+      killedBy:
+        "claim-owner command guard and DispatchStarted provenance invariant",
+      run: () => {
+        let state = claimedBranchA();
+        const intentId = intentIdIn(state, "A");
+        state = mustApply(state, {
+          kind: "fork_world",
+          sourceWorldId: "A",
+          childWorldId: "C",
+        }).state;
+        assert.deepEqual(
+          apply(state, {
+            kind: "mark_dispatch_started",
+            worldId: "C",
+            intentId,
+          }),
+          { kind: "Rejected", reason: "ClaimOwnershipMismatch" },
+        );
+
+        const child = state.worlds.C;
+        const intent = child?.intents[intentId];
+        assert.ok(child);
+        assert.ok(intent);
+        assert.equal(intent.status.kind, "Reserved");
+        const { claimId, position } = intent.status;
+        const historyId = "mutant-child-dispatch";
+        state.historyRecords[historyId] = {
+          id: historyId,
+          kind: "DispatchStarted",
+          worldId: child.id,
+          parent: child.historyHead,
+          data: { intentId, claimId, position },
+        };
+        child.history.push(historyId);
+        child.historyHead = historyId;
+        intent.status = { kind: "DispatchStarted", claimId, position };
+        expectsFailure(() => assertSystemInvariants(state));
+      },
+    },
+    {
       id: "capability-amplifies-rights",
       invariant: 4,
       wrongImplementation: "An EffectPort capability gains an unknown Admin right.",

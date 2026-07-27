@@ -1,6 +1,12 @@
+import assert from "node:assert/strict";
 import type { Command } from "../model/commands.ts";
 import { explore } from "../model/explorer.ts";
-import { forkedWorldsWithPendingIntent, intentIdIn } from "../fixtures/v0a.ts";
+import {
+  claimedBranchA,
+  dispatchStartedBranchA,
+  forkedWorldsWithPendingIntent,
+  intentIdIn,
+} from "../fixtures/v0a.ts";
 import type { SystemState } from "../model/state.ts";
 
 const maximumDepth = 4;
@@ -53,6 +59,74 @@ function commandsFor(state: SystemState): readonly Command[] {
 
 const result = explore(initial, (state) => commandsFor(state), maximumDepth);
 
+const reservedOwner = claimedBranchA();
+const reservedIntentId = intentIdIn(reservedOwner, "A");
+const forkAfterReservation = explore(
+  reservedOwner,
+  (state) => {
+    if (!state.worlds.C) {
+      return [
+        {
+          kind: "fork_world",
+          sourceWorldId: "A",
+          childWorldId: "C",
+        },
+      ];
+    }
+    return (["A", "C"] as const).map(
+      (worldId): Command => ({
+        kind: "mark_dispatch_started",
+        worldId,
+        intentId: reservedIntentId,
+      }),
+    );
+  },
+  2,
+);
+const childDispatchRejections = forkAfterReservation.rejections.filter(
+  ({ command, rejection }) =>
+    command.kind === "mark_dispatch_started" &&
+    command.worldId === "C" &&
+    rejection.reason === "ClaimOwnershipMismatch",
+);
+assert.equal(childDispatchRejections.length, 1);
+
+const dispatchedOwner = dispatchStartedBranchA();
+const dispatchedIntentId = intentIdIn(dispatchedOwner, "A");
+const forkAfterDispatch = explore(
+  dispatchedOwner,
+  (state) => {
+    if (!state.worlds.C) {
+      return [
+        {
+          kind: "fork_world",
+          sourceWorldId: "A",
+          childWorldId: "C",
+        },
+      ];
+    }
+    return (["A", "C"] as const).flatMap((worldId) =>
+      (["Succeeded", "KnownFailure", "Ambiguous"] as const).map(
+        (outcome): Command => ({
+          kind: "record_effect_outcome",
+          worldId,
+          intentId: dispatchedIntentId,
+          outcome,
+          detail: { explorer: "fork-after-dispatch", outcome },
+        }),
+      ),
+    );
+  },
+  2,
+);
+const childOutcomeRejections = forkAfterDispatch.rejections.filter(
+  ({ command, rejection }) =>
+    command.kind === "record_effect_outcome" &&
+    command.worldId === "C" &&
+    rejection.reason === "ClaimOwnershipMismatch",
+);
+assert.equal(childOutcomeRejections.length, 3);
+
 console.log("V0A bounded exploration");
 console.log("------------------------");
 console.log("Configuration: 2 worlds, 1 domain, 1 shared intent, 3 outcomes");
@@ -64,6 +138,18 @@ console.log(`Deduplicated states: ${result.stats.deduplicatedStates}`);
 console.log(`Invariant violations: ${result.stats.invariantViolations}`);
 console.log(
   `Scope: all states of this finite configuration through depth ${maximumDepth}; no global proof is claimed.`,
+);
+console.log("");
+console.log("V0A adversarial fork-after-claim subspace");
+console.log("-----------------------------------------");
+console.log(
+  `Reservation subspace: ${forkAfterReservation.stats.exploredTransitions} transitions, ${childDispatchRejections.length} child dispatch ownership rejection`,
+);
+console.log(
+  `Dispatch subspace: ${forkAfterDispatch.stats.exploredTransitions} transitions, ${childOutcomeRejections.length} child outcome ownership rejections`,
+);
+console.log(
+  "Scope: one owner, one post-claim child, and three outcomes through depth 2; no global proof is claimed.",
 );
 
 if (result.stats.invariantViolations !== 0) process.exitCode = 1;

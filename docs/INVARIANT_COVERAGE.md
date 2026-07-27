@@ -15,15 +15,15 @@ and traces through depth four. Nothing in this document claims global proof.
 | 2 | Explicit `TurnContext`, canonical projection | World identity in execution hash | Indirect only | N/A |
 | 3 | Clone-then-publish `apply` | Rejected command mutates state | Yes: rejected stale claims | N/A |
 | 4 | Capability tables, evaluator checks, invariant validator | Capability right amplification | No capability operations | Snapshot only |
-| 5 | `structuredClone` plus world-domain rebinding | Shared mutable fork containers | Setup contains forks | `fork_world` |
+| 5 | World-domain rebinding plus global claim-owner authorization | Shared containers; copied live claim authority | Dedicated post-claim fork subspace | `fork_world` |
 | 6 | `deliver_observation` does not touch frontier | Not curated | Setup contains delivery | Not selected |
-| 7 | Frontier CAS plus unique-position validator | Duplicate frontier position | Yes | `claim_effect` |
+| 7 | Frontier CAS plus unique claim/dispatch/outcome validators | Duplicate position; copied live claim authority | Claim race and post-claim fork | `claim_effect` |
 | 8 | One logical claim transition plus validator | Stale winning world cursor | Yes | `claim_effect` |
 | 9 | `position = frontier + 1`; no decrement transition | Not curated | Yes, through outcomes | Claim/outcome snapshots |
-| 10 | Effect lifecycle validation | Outcome before dispatch | Yes | Outcome plus dispatch unit test |
+| 10 | Owner-bound unique effect lifecycle validation | Outcome before dispatch; copied live claim authority | Main tree plus post-claim fork | Outcome plus dispatch unit test |
 | 11 | No public fault command; evaluator selects fault | Not curated | No faults | N/A |
 | 12 | Fault commit path and `stateBefore` validation | Partial fault delta | No faults | Success only; fault pending |
-| 13 | Creator/reachability validation | Missing observation-delivery edge | Yes, structurally | Representative snapshots |
+| 13 | Creator/reachability and claim-owner lifecycle validation | Missing delivery edge; copied live claim authority | Main tree plus post-claim fork | Representative snapshots |
 | 14 | Evidence records and explicit uncertainty text | Not curated | Evidence structure only | Outcome snapshot |
 | 15 | Deep fork and isolated containers | Shared mutable fork containers | Not an identity check | `fork_world` value state |
 | 16 | Deterministic inputs by convention in trusted evaluator | Host-random semantic ID | Indirect only | N/A |
@@ -101,19 +101,24 @@ and traces through depth four. Nothing in this document claims global proof.
 ## 5. Fork rebinds capabilities to an isolated child authority domain
 
 - **Enforcement location:** `fork_world` deep-clones the world and rewrites
-  each capability’s `worldDomain`; the invariant validator checks the binding.
+  each capability’s `worldDomain`; dispatch and outcome transitions authorize
+  against `ClaimRecord.worldId`.
 - **Positive scenario:** branches have equal execution state but distinct
   history/head hashes and authority domains.
 - **Minimal wrong implementation:** leave a child capability bound to the
-  parent or share the actor/capability maps by reference.
+  parent, share a mutable map, or let a post-claim child advance the parent's
+  `Reserved` intent.
 - **Killing test:** `forked worlds do not share mutable actor containers`;
-  curated `fork-shares-mutable-containers`; Rust
-  `forked_mutation_does_not_change_its_sibling`.
-- **Bounded explorer:** its initial configuration contains already-forked
-  worlds; the fork operation itself is not inside the bound.
+  curated `fork-shares-mutable-containers` and
+  `fork-reuses-live-claim-authority`; Rust checks both sibling isolation and
+  post-claim dispatch authorization.
+- **Bounded explorer:** the main configuration begins after a fork; a separate
+  depth-two subspace forks after reservation and after dispatch, then offers
+  owner and child lifecycle commands.
 - **Durability:** `fork_world` is checked at every publication prefix.
-- **Remaining limitation:** identity isolation is a host-memory property and
-  is not inferable from serialized snapshots alone.
+- **Remaining limitation:** copied claimed status remains visible but inert;
+  user-facing tools must not present that status as authority. Identity
+  isolation is still a host-memory property.
 
 ## 6. Delivering an observation does not advance an external frontier
 
@@ -137,10 +142,11 @@ and traces through depth four. Nothing in this document claims global proof.
 - **Positive scenario:** branch A claims position one; branch B is rejected.
 - **Minimal wrong implementation:** check only each world’s local cursor and
   let two branches reserve position one.
-- **Killing test:** curated `duplicate-frontier-position`; semantic and Rust
-  frontier-race tests.
-- **Bounded explorer:** yes; both possible winners and stale competitor
-  attempts are enumerated.
+- **Killing test:** curated `duplicate-frontier-position` and
+  `fork-reuses-live-claim-authority`; semantic and Rust frontier-race and
+  post-claim-fork tests.
+- **Bounded explorer:** both initial claim winners and stale competitors are
+  enumerated; a focused subspace rejects child dispatch and outcomes.
 - **Durability:** `claim_effect` uses one `SystemHead` publication.
 - **Remaining limitation:** V0A serializes transitions in one process; true
   concurrent storage contenders are represented by interleavings, not threads.
@@ -177,16 +183,20 @@ and traces through depth four. Nothing in this document claims global proof.
 
 ## 10. A real adapter is never called before durable `DispatchStarted`
 
-- **Enforcement location:** outcome transition precondition, lifecycle history
-  validator, and storage contract forbidding adapter calls before durable head
-  publication.
+- **Enforcement location:** claim-owner transition preconditions, unique
+  lifecycle history/evidence validators, and storage contract forbidding
+  adapter calls before durable head publication.
 - **Positive scenario:** M0 records `DispatchStarted` before its simulated
   receipt.
 - **Minimal wrong implementation:** move a Reserved intent directly to
   Succeeded or call the adapter before flushing the dispatch head.
 - **Killing test:** `effect outcome cannot be recorded before durable dispatch
-  semantics begin`; curated `outcome-before-dispatch-started`.
-- **Bounded explorer:** yes; outcomes are offered only after dispatch.
+  semantics begin`, `a fork cannot dispatch or resolve another world's
+  reserved claim`; curated `outcome-before-dispatch-started` and
+  `fork-reuses-live-claim-authority`.
+- **Bounded explorer:** the main tree offers outcomes after dispatch; a
+  focused subspace offers dispatch/outcome to a post-claim child and observes
+  owner-mismatch rejection.
 - **Durability:** outcome is a selected gate case; `DispatchStarted` also has a
   dedicated unit refinement test.
 - **Remaining limitation:** V0A has no real adapter, so physical call ordering
@@ -226,15 +236,17 @@ and traces through depth four. Nothing in this document claims global proof.
 ## 13. Every durable entity has a recorded origin
 
 - **Enforcement location:** invariant traversal of histories, envelopes,
-  observations, state versions, capabilities, intents, claims, and outcome
-  evidence.
+  observations, state versions, capabilities, intents, claims, owner-bound
+  dispatch records, and unique outcome evidence.
 - **Positive scenario:** `explainIntent` traces receipt → claim → capability →
   actor turn → envelope → observation.
 - **Minimal wrong implementation:** delete the observation or delivery record
-  while retaining the envelope.
+  while retaining the envelope, or record dispatch under a non-owner world.
 - **Killing test:** curated
-  `provenance-drops-observation-delivery-edge`; M0 explanation test.
-- **Bounded explorer:** every reachable state is structurally validated.
+  `provenance-drops-observation-delivery-edge` and
+  `fork-reuses-live-claim-authority`; M0 explanation and post-claim-fork tests.
+- **Bounded explorer:** every reachable state is structurally validated,
+  including the focused post-claim-fork subspace.
 - **Durability:** representative whole-state snapshots preserve provenance,
   but no field-by-field torn provenance mutant exists.
 - **Remaining limitation:** provenance is turn/object level, not byte-level

@@ -41,9 +41,17 @@ function worldHasIntentHistory(
 
 export function assertSystemInvariants(state: SystemState): void {
   const evidenceIds = new Set<string>();
+  const outcomeEvidenceClaims = new Set<string>();
   for (const evidence of state.evidence) {
     invariant(!evidenceIds.has(evidence.id), `Duplicate evidence ${evidence.id}`);
     evidenceIds.add(evidence.id);
+    if (evidence.kind === "EffectOutcome") {
+      invariant(
+        !outcomeEvidenceClaims.has(evidence.claimId),
+        `Claim ${evidence.claimId} has multiple outcome evidence records`,
+      );
+      outcomeEvidenceClaims.add(evidence.claimId);
+    }
   }
 
   for (const observation of Object.values(state.observations)) {
@@ -92,6 +100,33 @@ export function assertSystemInvariants(state: SystemState): void {
       domain.currentFrontier === (maximumClaimByDomain.get(domain.id) ?? 0),
       `Domain ${domain.id} frontier has no matching claim`,
     );
+  }
+
+  const dispatchClaims = new Set<string>();
+  const outcomeClaims = new Set<string>();
+  for (const history of Object.values(state.historyRecords)) {
+    if (history.kind !== "DispatchStarted" && history.kind !== "EffectOutcome") {
+      continue;
+    }
+    const claimId = recordDataString(state, history.id, "claimId");
+    invariant(claimId !== null, `${history.kind} ${history.id} has no claim`);
+    const claim = state.claims[claimId];
+    invariant(claim, `${history.kind} ${history.id} references missing claim`);
+    invariant(
+      history.worldId === claim.worldId,
+      `${history.kind} ${history.id} was recorded outside claim owner`,
+    );
+    invariant(
+      recordDataString(state, history.id, "intentId") === claim.intentId,
+      `${history.kind} ${history.id} references the wrong intent`,
+    );
+    const seen =
+      history.kind === "DispatchStarted" ? dispatchClaims : outcomeClaims;
+    invariant(
+      !seen.has(claimId),
+      `Claim ${claimId} has multiple ${history.kind} records`,
+    );
+    seen.add(claimId);
   }
 
   for (const world of Object.values(state.worlds)) {
@@ -237,8 +272,15 @@ export function assertSystemInvariants(state: SystemState): void {
         `Intent ${intent.id} targets missing domain`,
       );
       const claimId = claimIdOf(intent.status);
-      if (claimId !== null) {
-        invariant(state.claims[claimId], `Intent ${intent.id} has missing claim`);
+      if (intent.status.kind !== "Pending") {
+        const claim = state.claims[intent.status.claimId];
+        invariant(claim, `Intent ${intent.id} has missing claim`);
+        invariant(
+          claim.intentId === intent.id &&
+            claim.domainId === intent.domainId &&
+            claim.position === intent.status.position,
+          `Intent ${intent.id} has inconsistent claim provenance`,
+        );
       }
       if (
         intent.status.kind === "DispatchStarted" ||

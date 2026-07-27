@@ -36,6 +36,10 @@ Actor state, envelopes, world capabilities, and effect intents use semantic
 identifiers. A fork preserves semantic identity while rebinding world-local
 capabilities to the child authority domain.
 
+A fork may copy the visible status of an already claimed intent, but
+`ClaimRecord.worldId` remains the sole authority that may progress that claim.
+The copied status is historical state, not a transferable claim token.
+
 History identifiers include the world history and therefore distinguish two
 otherwise equivalent branches.
 
@@ -66,6 +70,10 @@ EffectIntent
   DispatchStarted
   Succeeded | KnownFailure | Ambiguous | CanceledBeforeDispatch
 ```
+
+`ClaimRecord` binds one domain position and semantic intent to the world that
+reserved it. Only that world may create the unique dispatch and outcome
+records for the claim.
 
 An `ExternalObservation` records evidence outside a world. An
 `InputEnvelope` records delivery of that observation into one particular

@@ -4,15 +4,19 @@
 2. Evaluation with byte-identical `TurnContext` produces the same result.
 3. A rejected command leaves semantic state byte-identical.
 4. World capabilities cannot be forged or strengthened by an actor turn.
-5. A fork rebinds capabilities to an isolated child authority domain.
+5. A fork rebinds capabilities to an isolated child authority domain and does
+   not copy authority to progress an existing external claim.
 6. Delivering an observation does not advance an external frontier.
-7. Each `(domain, frontier position)` has at most one claim.
+7. Each `(domain, frontier position)` has one claim authority and at most one
+   dispatch and terminal outcome.
 8. A successful claim advances the domain and winning world together.
 9. Frontier positions never decrease or become reusable.
-10. A real adapter is never called before durable `DispatchStarted`.
+10. A real adapter is never called before the claim owner durably records the
+    unique `DispatchStarted`.
 11. An actor fault cannot be selected by an external caller.
 12. A fault consumes its envelope into dead letters and installs no partial delta.
-13. Every message, intent, state version, capability, and claim has recorded origin.
+13. Every message, intent, state version, capability, claim, dispatch, and
+    outcome has recorded origin.
 14. Provenance ends at recorded external evidence or an explicit unknown boundary.
 15. Forked worlds share immutable values but never mutable container identity.
 16. No host clock, filesystem, network, environment, or entropy enters evaluation.

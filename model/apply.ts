@@ -528,6 +528,16 @@ export function apply(input: SystemState, command: Command): ApplyResult {
       if (!intent) return reject("UnknownIntent");
       if (intent.status.kind !== "Reserved") return reject("IntentNotReserved");
       const { claimId, position } = intent.status;
+      const claim = state.claims[claimId];
+      if (!claim) return reject("UnknownClaim");
+      if (
+        claim.worldId !== world.id ||
+        claim.intentId !== intent.id ||
+        claim.domainId !== intent.domainId ||
+        claim.position !== position
+      ) {
+        return reject("ClaimOwnershipMismatch");
+      }
       const dispatchHistory = installHistory(
         state,
         world,
@@ -548,10 +558,24 @@ export function apply(input: SystemState, command: Command): ApplyResult {
         return reject("DispatchNotStarted");
       }
       const { claimId, position } = intent.status;
-      const evidenceId = semanticId("effect-outcome", claimId, command.outcome);
-      if (state.evidence.some((entry) => entry.id === evidenceId)) {
+      const claim = state.claims[claimId];
+      if (!claim) return reject("UnknownClaim");
+      if (
+        claim.worldId !== world.id ||
+        claim.intentId !== intent.id ||
+        claim.domainId !== intent.domainId ||
+        claim.position !== position
+      ) {
+        return reject("ClaimOwnershipMismatch");
+      }
+      if (
+        state.evidence.some(
+          (entry) => entry.kind === "EffectOutcome" && entry.claimId === claimId,
+        )
+      ) {
         return reject("OutcomeAlreadyRecorded");
       }
+      const evidenceId = semanticId("effect-outcome", claimId, command.outcome);
       const evidence: ExternalEvidence = {
         id: evidenceId,
         kind: "EffectOutcome",

@@ -65,6 +65,16 @@ One logical transition creates the claim, reserves position
 `expectedFrontier + 1`, advances both cursors, changes the intent to
 `Reserved`, and records history.
 
+## `fork_world`
+
+The child receives an isolated copy of the source execution state and its
+capabilities are rebound to the child authority domain. A copied
+`Reserved`, `DispatchStarted`, or terminal intent status is historical state,
+not authority over the existing external claim.
+
+`ClaimRecord.worldId` remains the sole world permitted to advance that claim.
+A fork never transfers or duplicates claim authority.
+
 ## External dispatch
 
 ```text
@@ -76,3 +86,8 @@ Reserved -> CanceledBeforeDispatch future administrative transition
 
 The real adapter may only be invoked after `DispatchStarted` is durably
 published. Frontier positions are never reused, regardless of outcome.
+
+Both `mark_dispatch_started` and `record_effect_outcome` require the selected
+world, intent, domain, and position to match the global `ClaimRecord`. A claim
+has at most one dispatch record and one terminal outcome. A non-owning fork is
+rejected without changing state.

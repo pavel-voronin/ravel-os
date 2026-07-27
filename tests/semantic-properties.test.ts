@@ -7,7 +7,14 @@ import {
   worldHeadHash,
 } from "../model/canonical-hash.ts";
 import { assertSystemInvariants } from "../model/invariants.ts";
-import { applied, basicWorld, forkedWorldsWithPendingIntent } from "./helpers.ts";
+import {
+  applied,
+  basicWorld,
+  claimedBranchA,
+  dispatchStartedBranchA,
+  forkedWorldsWithPendingIntent,
+  intentIdIn,
+} from "./helpers.ts";
 
 test("an observation can be delivered without advancing the external frontier", () => {
   let state = basicWorld();
@@ -158,4 +165,69 @@ test("forked worlds do not share mutable actor containers", () => {
     content: { counter: 999 },
   };
   assert.deepEqual(branchB.actors.counter?.state.content, beforeB);
+});
+
+test("a fork cannot dispatch or resolve another world's reserved claim", () => {
+  let reserved = claimedBranchA();
+  const intentId = intentIdIn(reserved, "A");
+  reserved = applied(reserved, {
+    kind: "fork_world",
+    sourceWorldId: "A",
+    childWorldId: "C",
+  }).state;
+
+  const childDispatch = apply(reserved, {
+    kind: "mark_dispatch_started",
+    worldId: "C",
+    intentId,
+  });
+  assert.deepEqual(childDispatch, {
+    kind: "Rejected",
+    reason: "ClaimOwnershipMismatch",
+  });
+
+  let dispatched = dispatchStartedBranchA();
+  dispatched = applied(dispatched, {
+    kind: "fork_world",
+    sourceWorldId: "A",
+    childWorldId: "C",
+  }).state;
+  const childOutcome = apply(dispatched, {
+    kind: "record_effect_outcome",
+    worldId: "C",
+    intentId,
+    outcome: "KnownFailure",
+    detail: { adversarial: true },
+  });
+  assert.deepEqual(childOutcome, {
+    kind: "Rejected",
+    reason: "ClaimOwnershipMismatch",
+  });
+  assert.equal(Object.keys(dispatched.claims).length, 1);
+});
+
+test("one claim cannot have contradictory terminal outcomes", () => {
+  let state = dispatchStartedBranchA();
+  const intentId = intentIdIn(state, "A");
+  state = applied(state, {
+    kind: "record_effect_outcome",
+    worldId: "A",
+    intentId,
+    outcome: "Succeeded",
+    detail: { receipt: "one" },
+  }).state;
+
+  const claimId = Object.keys(state.claims)[0];
+  assert.ok(claimId);
+  state.evidence.push({
+    id: "contradictory-outcome",
+    kind: "EffectOutcome",
+    claimId,
+    outcome: "KnownFailure",
+    detail: { receipt: "two" },
+  });
+  assert.throws(
+    () => assertSystemInvariants(state),
+    /multiple outcome evidence records/,
+  );
 });

@@ -14,11 +14,20 @@
     "finalFrontier": 1,
     "finalClaimCount": 1
   },
+  "forkAfterClaim": {
+    "sourceWorldId": "A",
+    "childWorldId": "C",
+    "childDispatchError": "ClaimOwnershipMismatch",
+    "ownerStatusAfterDispatch": "DispatchStarted",
+    "childStatusAfterRejection": "Reserved",
+    "finalClaimCount": 1
+  },
   "coverage": {
     "comparedTransitions": [
       "fork_world ownership isolation",
       "claim_effect winner",
-      "claim_effect stale-branch rejection"
+      "claim_effect stale-branch rejection",
+      "mark_dispatch_started claim-owner authorization after fork"
     ],
     "comparedDerivations": [
       "external-delivery semantic ID",
@@ -31,7 +40,7 @@
       "append_observation",
       "deliver_observation full envelope/provenance",
       "step_actor success and fault",
-      "mark_dispatch_started",
+      "mark_dispatch_started history and provenance",
       "record_effect_outcome",
       "declare_external_evidence",
       "execution/history/world-head projections",

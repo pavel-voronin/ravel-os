@@ -14,6 +14,7 @@ use sha2::{Digest, Sha256};
 pub enum IntentStatus {
     Pending,
     Reserved { claim_id: String, position: u64 },
+    DispatchStarted { claim_id: String, position: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,6 +82,8 @@ pub enum Error {
     IntentNotPending,
     FrontierConflict,
     ClaimAlreadyExists,
+    IntentNotReserved,
+    ClaimOwnershipMismatch,
 }
 
 impl System {
@@ -160,6 +163,35 @@ impl System {
         self.domain.current_frontier = position;
         self.claims.insert(claim_id, claim.clone());
         Ok(claim)
+    }
+
+    pub fn mark_dispatch_started(
+        &mut self,
+        world_id: &str,
+        intent_id: &str,
+    ) -> Result<(), Error> {
+        let world = self.worlds.get_mut(world_id).ok_or(Error::UnknownWorld)?;
+        let intent = world
+            .intents
+            .get_mut(intent_id)
+            .ok_or(Error::UnknownIntent)?;
+        let (claim_id, position) = match &intent.status {
+            IntentStatus::Reserved { claim_id, position } => (claim_id.clone(), *position),
+            _ => return Err(Error::IntentNotReserved),
+        };
+        let claim = self
+            .claims
+            .get(&claim_id)
+            .ok_or(Error::ClaimOwnershipMismatch)?;
+        if claim.world_id != world_id
+            || claim.intent_id != intent_id
+            || claim.position != position
+            || claim.domain_id != self.domain.id
+        {
+            return Err(Error::ClaimOwnershipMismatch);
+        }
+        intent.status = IntentStatus::DispatchStarted { claim_id, position };
+        Ok(())
     }
 }
 
@@ -243,6 +275,74 @@ mod tests {
         assert_eq!(
             system.claims.len() as u64,
             race["finalClaimCount"].as_u64().expect("claim count")
+        );
+    }
+
+    #[test]
+    fn conformance_fork_after_claim_keeps_dispatch_authority_with_owner() {
+        let fixture: Value =
+            serde_json::from_str(include_str!("../../../conformance/v0a-overlap.json"))
+                .expect("valid overlap fixture");
+        let race = &fixture["claimRace"];
+        let expected = &fixture["forkAfterClaim"];
+        let domain_id = race["domainId"].as_str().expect("domain id");
+        let original_id = race["originalWorldId"].as_str().expect("original id");
+        let source_id = expected["sourceWorldId"].as_str().expect("source id");
+        let child_id = expected["childWorldId"].as_str().expect("child id");
+        let intent_id = race["intentId"].as_str().expect("intent id");
+        let expected_frontier = race["expectedFrontier"]
+            .as_u64()
+            .expect("expected frontier");
+
+        let mut system = System::new(domain_id);
+        let mut original = World::new(original_id, expected_frontier);
+        original.add_pending_intent(intent_id);
+        system.insert_world(original).expect("insert original");
+        system.fork_world(original_id, source_id).expect("fork source");
+        system
+            .claim_effect(source_id, intent_id, expected_frontier)
+            .expect("source claim");
+        system
+            .fork_world(source_id, child_id)
+            .expect("fork after claim");
+
+        assert_eq!(
+            system.mark_dispatch_started(child_id, intent_id),
+            Err(Error::ClaimOwnershipMismatch)
+        );
+        assert_eq!(
+            system
+                .worlds
+                .get(child_id)
+                .expect("child world")
+                .intents
+                .get(intent_id)
+                .expect("child intent")
+                .status,
+            IntentStatus::Reserved {
+                claim_id: race["claimId"].as_str().expect("claim id").to_string(),
+                position: race["claimedPosition"]
+                    .as_u64()
+                    .expect("claim position"),
+            }
+        );
+        system
+            .mark_dispatch_started(source_id, intent_id)
+            .expect("owner dispatch");
+        assert!(matches!(
+            system
+                .worlds
+                .get(source_id)
+                .expect("source world")
+                .intents
+                .get(intent_id)
+                .expect("source intent")
+                .status,
+            IntentStatus::DispatchStarted { .. }
+        ));
+        assert_eq!(
+            system.claims.len() as u64,
+            expected["finalClaimCount"].as_u64().expect("claim count")
         );
     }
 
