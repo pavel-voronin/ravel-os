@@ -1,4 +1,8 @@
 import { semanticId } from "./canonical-hash.ts";
+import {
+  hasOwnDataProperty,
+  ownDataProperty,
+} from "./runtime-schema.ts";
 import type {
   ActorDefinition,
   ActorId,
@@ -56,39 +60,95 @@ type CounterMessage =
 
 function asCounterMessage(payload: JsonValue): CounterMessage | null {
   if (payload === null || Array.isArray(payload) || typeof payload !== "object") return null;
-  const value = payload as Record<string, JsonValue>;
-  if (value.kind === "increment" && typeof value.amount === "number") {
-    return { kind: "increment", amount: value.amount };
+  const kind = ownDataProperty(payload, "kind");
+  const amount = ownDataProperty(payload, "amount");
+  if (kind === "increment" && typeof amount === "number") {
+    return { kind: "increment", amount };
   }
-  if (value.kind === "emit" && "payload" in value) {
-    return { kind: "emit", payload: value.payload ?? null };
+  if (kind === "emit" && hasOwnDataProperty(payload, "payload")) {
+    return {
+      kind: "emit",
+      payload: ownDataProperty(payload, "payload") as JsonValue,
+    };
   }
+  const targetActorId = ownDataProperty(payload, "targetActorId");
   if (
-    value.kind === "send" &&
-    typeof value.targetActorId === "string" &&
-    "payload" in value
+    kind === "send" &&
+    typeof targetActorId === "string" &&
+    hasOwnDataProperty(payload, "payload")
   ) {
     return {
       kind: "send",
-      targetActorId: value.targetActorId,
-      payload: value.payload ?? null,
+      targetActorId,
+      payload: ownDataProperty(payload, "payload") as JsonValue,
     };
   }
-  if (value.kind === "burn" && typeof value.cost === "number") {
-    return { kind: "burn", cost: value.cost };
+  const cost = ownDataProperty(payload, "cost");
+  if (kind === "burn" && typeof cost === "number") {
+    return { kind: "burn", cost };
   }
-  if (value.kind === "fault" && typeof value.message === "string") {
-    return { kind: "fault", message: value.message };
+  const message = ownDataProperty(payload, "message");
+  if (kind === "fault" && typeof message === "string") {
+    return { kind: "fault", message };
   }
   return null;
 }
 
 function counterValue(state: JsonValue): number {
   if (state !== null && !Array.isArray(state) && typeof state === "object") {
-    const value = (state as Record<string, JsonValue>).counter;
+    const value = ownDataProperty(state, "counter");
     if (typeof value === "number") return value;
   }
   return 0;
+}
+
+function contextMismatch(): TurnResult {
+  return {
+    kind: "Fault",
+    fault: {
+      kind: "DeterministicFault",
+      message: "TurnContext does not match actor definition",
+    },
+  };
+}
+
+function effectCapability(candidate: unknown): WorldCapability | null {
+  if (candidate === null || typeof candidate !== "object") return null;
+  const target = ownDataProperty(candidate, "target");
+  const rights = ownDataProperty(candidate, "rights");
+  if (
+    target === null ||
+    typeof target !== "object" ||
+    ownDataProperty(target, "kind") !== "EffectPort" ||
+    typeof ownDataProperty(target, "domainId") !== "string" ||
+    !Array.isArray(rights) ||
+    !rights.includes("SubmitIntent") ||
+    typeof ownDataProperty(candidate, "id") !== "string"
+  ) {
+    return null;
+  }
+  return candidate as WorldCapability;
+}
+
+function sendCapability(
+  candidate: unknown,
+  targetActorId: string,
+): WorldCapability | null {
+  if (candidate === null || typeof candidate !== "object") return null;
+  const target = ownDataProperty(candidate, "target");
+  const rights = ownDataProperty(candidate, "rights");
+  if (
+    target === null ||
+    typeof target !== "object" ||
+    ownDataProperty(target, "kind") !== "ActorEndpoint" ||
+    ownDataProperty(target, "actorId") !== targetActorId ||
+    !Array.isArray(rights) ||
+    !rights.includes("Send") ||
+    typeof ownDataProperty(candidate, "id") !== "string"
+  ) {
+    return null;
+  }
+  return candidate as WorldCapability;
 }
 
 function outOfFuel(required: number, available: number): TurnResult {
@@ -102,20 +162,35 @@ export function evaluateActor(
   definition: ActorDefinition,
   context: TurnContext,
 ): TurnResult {
+  const definitionKind = ownDataProperty(definition, "kind");
+  const definitionCodeHash = ownDataProperty(definition, "codeHash");
+  const definitionRuntimeAbiVersion = ownDataProperty(
+    definition,
+    "runtimeAbiVersion",
+  );
+  const actorCodeHash = ownDataProperty(context, "actorCodeHash");
+  const runtimeAbiVersion = ownDataProperty(context, "runtimeAbiVersion");
   if (
-    definition.codeHash !== context.actorCodeHash ||
-    definition.runtimeAbiVersion !== context.runtimeAbiVersion
+    definitionKind !== "counter-v1" ||
+    typeof definitionCodeHash !== "string" ||
+    typeof definitionRuntimeAbiVersion !== "string" ||
+    definitionCodeHash !== actorCodeHash ||
+    definitionRuntimeAbiVersion !== runtimeAbiVersion
   ) {
-    return {
-      kind: "Fault",
-      fault: {
-        kind: "DeterministicFault",
-        message: "TurnContext does not match actor definition",
-      },
-    };
+    return contextMismatch();
   }
 
-  const message = asCounterMessage(context.inputEnvelope.payload);
+  const inputEnvelope = ownDataProperty(context, "inputEnvelope");
+  if (
+    inputEnvelope === null ||
+    typeof inputEnvelope !== "object" ||
+    !hasOwnDataProperty(inputEnvelope, "payload")
+  ) {
+    return contextMismatch();
+  }
+  const message = asCounterMessage(
+    ownDataProperty(inputEnvelope, "payload") as JsonValue,
+  );
   if (!message) {
     return {
       kind: "Fault",
@@ -132,13 +207,24 @@ export function evaluateActor(
 
   const requiredFuel =
     message.kind === "burn" ? message.cost : message.kind === "increment" ? 1 : 2;
-  if (context.fuel < requiredFuel) return outOfFuel(requiredFuel, context.fuel);
+  const fuel = ownDataProperty(context, "fuel");
+  if (
+    typeof fuel !== "number" ||
+    !Number.isSafeInteger(fuel) ||
+    fuel < 0
+  ) {
+    return contextMismatch();
+  }
+  if (fuel < requiredFuel) return outOfFuel(requiredFuel, fuel);
+
+  const durableState = ownDataProperty(context, "durableState") as JsonValue;
+  if (!hasOwnDataProperty(context, "durableState")) return contextMismatch();
 
   if (message.kind === "increment") {
     return {
       kind: "Committed",
       delta: {
-        newState: { counter: counterValue(context.durableState) + message.amount },
+        newState: { counter: counterValue(durableState) + message.amount },
         outgoingMessages: [],
         effectIntents: [],
       },
@@ -149,7 +235,7 @@ export function evaluateActor(
     return {
       kind: "Committed",
       delta: {
-        newState: context.durableState,
+        newState: durableState,
         outgoingMessages: [],
         effectIntents: [],
       },
@@ -157,11 +243,10 @@ export function evaluateActor(
   }
 
   if (message.kind === "emit") {
-    const capability = context.capabilityView.find(
-      (candidate) =>
-        candidate.target.kind === "EffectPort" &&
-        candidate.rights.includes("SubmitIntent"),
-    );
+    const capabilityView = ownDataProperty(context, "capabilityView");
+    const capability = Array.isArray(capabilityView)
+      ? capabilityView.map(effectCapability).find((candidate) => candidate !== null)
+      : null;
     if (!capability || capability.target.kind !== "EffectPort") {
       return {
         kind: "Fault",
@@ -174,7 +259,7 @@ export function evaluateActor(
     return {
       kind: "Committed",
       delta: {
-        newState: context.durableState,
+        newState: durableState,
         outgoingMessages: [],
         effectIntents: [
           {
@@ -187,12 +272,12 @@ export function evaluateActor(
     };
   }
 
-  const capability = context.capabilityView.find(
-    (candidate) =>
-      candidate.target.kind === "ActorEndpoint" &&
-      candidate.target.actorId === message.targetActorId &&
-      candidate.rights.includes("Send"),
-  );
+  const capabilityView = ownDataProperty(context, "capabilityView");
+  const capability = Array.isArray(capabilityView)
+    ? capabilityView
+        .map((candidate) => sendCapability(candidate, message.targetActorId))
+        .find((candidate) => candidate !== null)
+    : null;
   if (!capability) {
     return {
       kind: "Fault",
@@ -205,7 +290,7 @@ export function evaluateActor(
   return {
     kind: "Committed",
     delta: {
-      newState: context.durableState,
+      newState: durableState,
       outgoingMessages: [
         {
           targetActorId: message.targetActorId,

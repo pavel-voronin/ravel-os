@@ -7,6 +7,13 @@ import { canonicalize, InvalidJsonValue, semanticId } from "./canonical-hash.ts"
 import type { Command } from "./commands.ts";
 import { assertSystemInvariants } from "./invariants.ts";
 import {
+  assertCommandShape,
+  hasOwnDataProperty,
+  isKnownCommandKind,
+  ownCommandKind,
+  SchemaViolation,
+} from "./runtime-schema.ts";
+import {
   cloneSystemState,
   type Actor,
   type CapabilityId,
@@ -92,6 +99,21 @@ export function apply(input: SystemState, command: Command): ApplyResult {
     if (error instanceof InvalidJsonValue) return reject("InvalidJsonValue");
     throw error;
   }
+
+  const kind = ownCommandKind(command);
+  if (kind === undefined || !isKnownCommandKind(kind)) {
+    return reject(`UnknownCommand:${String(kind)}`);
+  }
+  if (kind === "step_actor" && hasOwnDataProperty(command, "fuel")) {
+    return reject("CallerControlledFuel");
+  }
+  try {
+    assertCommandShape(command);
+  } catch (error) {
+    if (error instanceof SchemaViolation) return reject("InvalidCommand");
+    throw error;
+  }
+
   const state = cloneSystemState(input);
 
   switch (command.kind) {
@@ -276,9 +298,6 @@ export function apply(input: SystemState, command: Command): ApplyResult {
     }
 
     case "step_actor": {
-      if (Object.hasOwn(command, "fuel")) {
-        return reject("CallerControlledFuel");
-      }
       const world = findWorld(state, command.worldId);
       if (isRejected(world)) return world;
       const actor = world.actors[command.actorId];
