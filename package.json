@@ -11,6 +11,7 @@
     "determinism:v0a": "node --experimental-strip-types gate/determinism-v0a.ts",
     "demo:rust": "cargo run -q -p world-demo",
     "explore:v0a": "node --experimental-strip-types gate/explore-v0a.ts",
+    "gate:v0a": "node --experimental-strip-types gate/v0a.ts",
     "mutation:v0a": "node --experimental-strip-types gate/mutation-v0a.ts",
     "refinement:v0a": "node --experimental-strip-types gate/refinement-v0a.ts",
     "test": "node --test --experimental-strip-types tests/*.test.ts",

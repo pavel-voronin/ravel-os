@@ -42,6 +42,12 @@ Required artifacts:
 Exit criterion: SELF-GATE PASS at a clean commit, followed by a pause for an
 independent adversarial review.
 
+The machine-readable result is written to:
+
+```text
+gate-results/V0A_HARDENED.json
+```
+
 ## M1 — Portable deterministic runtime
 
 Entry: V0A-HARDENED self-gate and adversarial audit have no unresolved blocker.

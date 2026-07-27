@@ -45,6 +45,18 @@ Run the guided demonstration with:
 npm run demo
 ```
 
+Run the hardened V0A checks from a clean commit with:
+
+```sh
+npm run gate:v0a
+```
+
+The command performs a clean dependency install, deterministic replay,
+ordinary tests, TS↔Rust conformance, bounded exploration, curated mutations,
+and storage refinement. It writes
+`gate-results/V0A_HARDENED.json`. This is a self-gate, not an independent
+audit.
+
 ## Next boundary
 
 The next milestone is v0b: execute actor definitions inside a deterministic
