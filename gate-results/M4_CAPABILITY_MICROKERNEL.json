@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "gate": "M4-CAPABILITY-MICROKERNEL",
+  "status": "NOT RUN",
+  "independentAudit": false,
+  "commit": null,
+  "note": "This placeholder is replaced only by npm run gate:m4 from the clean M4 source candidate."
+}
