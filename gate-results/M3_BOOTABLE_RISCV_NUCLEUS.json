@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "gate": "M3-BOOTABLE-RISCV-NUCLEUS",
+  "status": "NOT RUN",
+  "independentAudit": false,
+  "commit": null,
+  "note": "This placeholder is replaced only by npm run gate:m3 from the clean M3 source candidate."
+}

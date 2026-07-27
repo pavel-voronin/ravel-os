@@ -23,6 +23,7 @@
     "gate:m1:wasm": "node --check demo/web/app.js && node --check demo/web/serve.mjs && node --test --experimental-strip-types tests/wasm-demo.test.ts && cargo test --locked -p world-wasm",
     "gate:m2": "node --experimental-strip-types gate/m2.ts",
     "gate:m2:wasm": "node --check demo/web/app.js && node --check demo/web/serve.mjs && node --test --experimental-strip-types tests/wasm-demo.test.ts && node --experimental-strip-types gate/m2-wasm.ts && cargo test --locked -p world-sandbox -p world-wasm && cargo check --locked -p world-sandbox --target wasm32-unknown-unknown",
+    "gate:m3": "node --experimental-strip-types gate/m3.ts",
     "gate:m3:kernel": "cargo fmt --all -- --check && cargo clippy --locked -p world-kernel --target riscv64gc-unknown-none-elf -- -D warnings && node --test --experimental-strip-types tests/kernel-transcript.test.ts && node --experimental-strip-types gate/m3-kernel.ts",
     "mutation:v0a": "node --experimental-strip-types gate/mutation-v0a.ts",
     "refinement:v0a": "node --experimental-strip-types gate/refinement-v0a.ts",
