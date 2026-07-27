@@ -51,6 +51,16 @@ function requiredNumber(output: string, label: string): number {
   return Number(match[1]);
 }
 
+function requiredPair(
+  output: string,
+  label: string,
+  pattern: RegExp,
+): readonly [number, number] {
+  const match = output.match(pattern);
+  if (!match?.[1] || !match[2]) throw new Error(`Missing metric pair: ${label}`);
+  return [Number(match[1]), Number(match[2])];
+}
+
 function outputFor(results: readonly CommandResult[], name: string): string {
   const result = results.find((candidate) => candidate.name === name);
   if (!result) throw new Error(`Missing command result: ${name}`);
@@ -100,6 +110,26 @@ const refinementMatches = [
     /^([^:\n]+): (\d+) crash prefixes, exact before\/after only$/gm,
   ),
 ];
+const reservationSubspace = requiredPair(
+  explorationOutput,
+  "Reservation subspace",
+  /Reservation subspace: (\d+) transitions, (\d+) child dispatch ownership rejection/,
+);
+const dispatchSubspace = requiredPair(
+  explorationOutput,
+  "Dispatch subspace",
+  /Dispatch subspace: (\d+) transitions, (\d+) child outcome ownership rejections/,
+);
+const jsonDomainSubspace = requiredPair(
+  explorationOutput,
+  "JSON-domain subspace",
+  /JSON-domain subspace: (\d+) transitions, (\d+) invalid-value rejections/,
+);
+const fuelPolicySubspace = requiredPair(
+  explorationOutput,
+  "Fuel-policy subspace",
+  /Fuel-policy subspace: (\d+) transitions, (\d+) caller-override rejection/,
+);
 
 const commandPass = results.every((result) => result.exitCode === 0);
 const parsersComplete =
@@ -110,7 +140,7 @@ const status =
     : "FAIL";
 
 const gateResult = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   gate: "V0A-HARDENED",
   status: `SELF-GATE ${status}`,
   independentAudit: false,
@@ -153,6 +183,28 @@ const gateResult = {
       explorationOutput,
       "Invariant violations",
     ),
+    adversarialSubspaces: {
+      forkAfterReservation: {
+        maximumDepth: 2,
+        exploredTransitions: reservationSubspace[0],
+        ownershipRejections: reservationSubspace[1],
+      },
+      forkAfterDispatch: {
+        maximumDepth: 2,
+        exploredTransitions: dispatchSubspace[0],
+        ownershipRejections: dispatchSubspace[1],
+      },
+      invalidJsonIngress: {
+        maximumDepth: 1,
+        exploredTransitions: jsonDomainSubspace[0],
+        invalidValueRejections: jsonDomainSubspace[1],
+      },
+      fuelPolicy: {
+        maximumDepth: 1,
+        exploredTransitions: fuelPolicySubspace[0],
+        callerOverrideRejections: fuelPolicySubspace[1],
+      },
+    },
     globalProofClaimed: false,
   },
   mutations: mutantMatches.map((match) => ({
@@ -172,8 +224,8 @@ const gateResult = {
   oracle: overlap.coverage,
   limitations: [
     "The actor evaluator is trusted TypeScript, not a capability-enforcing sandbox.",
-    "Bounded exploration covers only the declared finite configuration through depth four.",
-    "The Rust oracle covers semantic IDs, fork isolation, and frontier claim overlap only.",
+    "Bounded exploration covers one main finite configuration plus three declared focused subspaces.",
+    "The Rust oracle covers semantic IDs, fork isolation, frontier claims, and post-claim dispatch authorization only.",
     "Storage publication uses an abstract whole-system root and atomic head slot.",
     "No real external adapter, WebAssembly actor, or hardware kernel participates in V0A.",
   ],

@@ -1,5 +1,10 @@
 # Milestone report: V0A-HARDENED
 
+> Historical report for candidate `e0aa438`. Independent adversarial audit 1
+> subsequently returned **FAIL** with three blockers. This report is not
+> current clearance; see `V0A_ADVERSARIAL_AUDIT_1.md`. It will be replaced
+> only after a new clean candidate completes the repaired self-gate.
+
 Status: **SELF-GATE PASS**
 
 ## Identity

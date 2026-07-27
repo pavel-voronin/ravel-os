@@ -42,6 +42,14 @@ Required artifacts:
 Exit criterion: SELF-GATE PASS at a clean commit, followed by a pause for an
 independent adversarial review.
 
+Audit history:
+
+- The first independent audit of candidate `e0aa438` returned
+  `ADVERSARIAL AUDIT FAIL` with three blockers.
+- Remediation requires claim-owner lifecycle authorization, a strict runtime
+  JSON domain, intrinsic trusted actor fuel, and fresh adversarial re-review.
+- A later self-gate does not erase or relabel the failed audit.
+
 The machine-readable result is written to:
 
 ```text
@@ -50,7 +58,8 @@ gate-results/V0A_HARDENED.json
 
 ## M1 — Portable deterministic runtime
 
-Entry: V0A-HARDENED self-gate and adversarial audit have no unresolved blocker.
+Entry: the repaired V0A-HARDENED self-gate and fresh adversarial re-review have
+no unresolved blocker.
 
 Exit:
 

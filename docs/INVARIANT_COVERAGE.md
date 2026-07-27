@@ -3,9 +3,12 @@
 This document maps every V0 invariant to current enforcement, falsification
 evidence, and limitations.
 
-“Bounded” refers only to the configuration printed by `npm run explore:v0a`:
-two worlds, one external domain, one shared intent, three possible outcomes,
-and traces through depth four. Nothing in this document claims global proof.
+The main “bounded” result refers only to two worlds, one external domain, one
+shared intent, three possible outcomes, and traces through depth four.
+`npm run explore:v0a` also runs three declared focused subspaces:
+post-claim fork authorization through depth two, invalid observation ingress
+through depth one, and trusted-versus-caller fuel policy through depth one.
+Nothing in this document claims global proof.
 
 ## Summary
 

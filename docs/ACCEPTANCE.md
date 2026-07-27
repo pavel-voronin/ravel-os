@@ -28,7 +28,12 @@ V0A-HARDENED is accepted only when `npm run gate:v0a`:
    `claim_effect`, and `record_effect_outcome`;
 8. rejects torn heads and corrupt roots;
 9. writes a machine-readable gate result;
-10. supports a report whose commit and results are exact.
+10. supports a report whose commit and results are exact;
+11. rejects post-claim child dispatch/outcome in TypeScript and independent
+    Rust overlap;
+12. rejects non-JSON commands and durable roots without coercion;
+13. rejects per-turn caller fuel while preserving deterministic trusted
+    `OutOfFuel`.
 
 The successful self-gate must be followed by a fresh adversarial review before
 M1 expansion resumes.

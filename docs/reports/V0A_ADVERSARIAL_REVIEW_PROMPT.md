@@ -1,5 +1,9 @@
 # Prompt for a fresh V0A adversarial reviewer
 
+> Historical prompt used for the first audit of candidate `e0aa438`. That audit
+> completed with **ADVERSARIAL AUDIT FAIL**. Do not reuse this candidate prompt
+> for the repaired re-review.
+
 Copy the text below into a new, independent Codex task whose reviewer has not
 participated in implementation.
 
