@@ -55,6 +55,9 @@ Audit history:
 - Further remediation requires own-property semantic reads, exact runtime
   command/state/head/root schemas, validation at publication and recovery, a
   new clean self-gate, and another fresh independent re-review.
+- Source candidate `ef01d64` completed the new clean schema-3
+  `SELF-GATE PASS` with those builder-side repairs. This is not an independent
+  result and does not clear the gate.
 - A later self-gate does not erase or relabel the failed audit.
 
 The machine-readable result is written to:

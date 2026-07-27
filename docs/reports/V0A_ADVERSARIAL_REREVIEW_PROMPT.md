@@ -1,5 +1,9 @@
 # Prompt for the repaired V0A adversarial re-review
 
+> Historical prompt used for the first re-review of candidate `29be2f4`.
+> That re-review returned `ADVERSARIAL RE-REVIEW FAIL`. Use
+> `V0A_ADVERSARIAL_REREVIEW_2_PROMPT.md` for the current candidate.
+
 Copy the text below into a new independent Codex task. The reviewer must not be
 the builder and should not inherit assumptions from this development thread.
 

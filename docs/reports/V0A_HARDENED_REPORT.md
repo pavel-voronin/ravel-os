@@ -1,50 +1,59 @@
-# Milestone report: V0A-HARDENED repaired candidate
+# Milestone report: V0A-HARDENED second repaired candidate
 
 Status: **SELF-GATE PASS**
 
 ## Identity
 
-- Tested candidate:
-  `29be2f4fb6999f014fc3e11c0f894abfcd612085`
+- Tested source candidate:
+  `ef01d642473259000cd9044c4211bc5745b6e62e`
 - Baseline: annotated tag `v0a-baseline` at
   `d9d3e55a9d37d8176f8b6aac5ecbba095f600450`
 - Date and timezone: 2026-07-27, Asia/Makassar
 - Builder: primary Codex development thread
 - First independent audit of candidate `e0aa438`: **FAIL**
-- Independent re-review of this candidate: **Not performed**
-- Machine result: `gate-results/V0A_HARDENED.json`, schema version 2
+- First independent re-review of candidate `29be2f4`: **FAIL**
+- Independent review of this candidate: **Not performed**
+- Machine result: `gate-results/V0A_HARDENED.json`, schema version 3
 
-The gate runner verified a clean worktree at the exact tested candidate. No
-dirty-tree override was used.
+The gate runner verified a clean worktree at the exact tested source candidate.
+No dirty-tree override was used.
 
-This self-gate does not erase or relabel the first audit. It shows that the
-three reported blockers have repairs and reproducible builder evidence. Only a
-fresh independent re-review can clear the repaired gate.
+This self-gate does not erase or relabel either failed independent review. It
+records builder evidence that all five known blockers now have direct repairs.
+Only another fresh independent review can clear V0A-HARDENED and allow M1 to
+resume.
 
 ## Human-readable result
 
-The core demonstration still starts with one reversible world and forks it
-into two branches. Both branches compute the same proposed external action,
-but only one can reserve the next position on the external commitment line.
-The stale branch is rejected without state change, and the winning result can
-be explained back through its claim, capability, actor turn, delivered
-message, and original observation.
+The main demonstration remains intentionally simple. One reversible world
+receives an observation, forks into two branches, and computes the same
+proposed outside action in both. Only one branch can reserve the next position
+on the external commitment line. The stale branch is rejected without state
+change, and the winning result can be explained through its claim, capability,
+actor turn, delivered message, and original observation.
 
-The repaired candidate additionally demonstrates three negative properties:
+The repaired candidate additionally demonstrates five negative properties:
 
-1. A world forked after reservation can see the historical claim status but
-   cannot dispatch or resolve its parent's claim.
-2. Values that are not portable JSON cannot enter commands, semantic hashes,
-   invariant-valid state, or recovered roots through silent coercion.
-3. A public caller cannot force `OutOfFuel` by choosing a per-turn fuel value;
-   fuel comes from the trusted fixed runtime policy.
+1. A post-claim fork can see historical intent status but cannot dispatch or
+   resolve its parent's claim.
+2. Values outside portable canonical JSON cannot enter commands, semantic
+   hashes, invariant-valid state, or recovered roots through coercion.
+3. A public caller cannot force `OutOfFuel`; the trusted runtime supplies the
+   fixed V0A policy.
+4. Inherited JavaScript properties cannot become command or actor-message
+   fields, and identifiers such as `__proto__` cannot alias record-map
+   prototypes.
+5. A content hash proves bytes, not state validity: publication and recovery
+   also require the exact runtime schema and every logical invariant.
 
-In popular terms: a copied world cannot copy the right to spend reality, two
-different pieces of data cannot masquerade under one integrity hash, and the
-caller cannot press a hidden “make this actor fail” button.
+In popular terms: copying a world does not copy the right to spend reality;
+two different values cannot hide under one integrity hash; the caller has no
+hidden “make this actor fail” button; changing JavaScript's ambient prototype
+does not rewrite the message; and a correctly sealed box is still rejected if
+what is inside is not a valid world-machine state.
 
-The external receipt remains simulated. No real adapter, browser runtime, or
-hardware kernel participates in V0A.
+The external receipt remains simulated. No real adapter, browser runtime,
+WebAssembly actor, or hardware kernel participates in V0A.
 
 ## Commands and results
 
@@ -55,12 +64,12 @@ The following commands were orchestrated by `npm run gate:v0a`:
 | `npm ci` | 0 | Reinstalled the locked dependency set; zero reported vulnerabilities |
 | `npm run demo:v0a --silent` | 0 | Human fork/materialization/provenance scenario completed |
 | `npm run determinism:v0a` | 0 | Three fresh processes produced byte-identical semantic projections and transcripts |
-| `npm run verify` | 0 | TypeScript check and 25 tests passed; 6 Rust tests passed; `wasm32-wasip1` checking passed |
+| `npm run verify` | 0 | TypeScript check and 33 tests passed; 6 Rust tests passed; `wasm32-wasip1` checking passed |
 | `npm run conformance:v0a` | 0 | 3 TypeScript and 3 filtered independent Rust overlap tests passed |
-| `npm run explore:v0a` | 0 | Main finite configuration and three focused adversarial subspaces passed |
-| `npm run mutation:v0a` | 0 | 15 of 15 curated architecture mutants were killed |
-| `npm run refinement:v0a` | 0 | Four transitions recovered as exact before/after at every modeled crash prefix |
-| `npm run gate:v0a` | 0 | Wrote schema-2 machine result with `SELF-GATE PASS` |
+| `npm run explore:v0a` | 0 | Main finite configuration and four focused adversarial subspaces passed |
+| `npm run mutation:v0a` | 0 | 18 of 18 curated architecture mutants were killed |
+| `npm run refinement:v0a` | 0 | Four transitions recovered as exact before/after at all modeled prefixes; invalid candidates and publication were rejected |
+| `npm run gate:v0a` | 0 | Wrote schema-3 machine result with `SELF-GATE PASS` |
 
 Recorded tool versions were Node.js 24.14.1, npm 11.11.0, and Rust 1.96.0.
 
@@ -81,15 +90,17 @@ steps across three separate processes.
 
 ### Focused adversarial subspaces
 
-| Subspace | Bound | Explored | Required rejection evidence |
+| Subspace | Bound | Evaluated | Required evidence |
 | --- | ---: | ---: | --- |
 | Fork after reservation | Depth 2 | 3 transitions | 1 child dispatch ownership rejection |
 | Fork after dispatch | Depth 2 | 7 transitions | 3 child outcome ownership rejections |
 | Invalid JSON observation ingress | Depth 1 | 4 transitions | 4 invalid-value rejections |
 | Trusted versus caller fuel | Depth 1 | 2 transitions | 1 caller-override rejection |
+| Prototype semantics | 2 fixed inputs | 4 evaluations | 2 clean/polluted stable-result pairs |
 
-These are exhaustive only for their printed finite configurations and bounds.
-They are not a global proof and do not cover all V0A transitions.
+These results are exhaustive only for their printed finite configurations and
+bounds. They are not a global proof and do not cover all V0A transitions or
+all possible host mutations.
 
 ## Curated mutations
 
@@ -110,14 +121,17 @@ They are not a global proof and do not cover all V0A transitions.
 | `capability-amplifies-rights` | I4: capability gains unknown right | Target-compatible rights invariant | KILLED |
 | `rejected-command-mutates-state` | I3: rejection changes state | Rejected-command hash comparison | KILLED |
 | `caller-controls-step-fuel` | I11: caller chooses evaluator budget | Command shape and override rejection | KILLED |
+| `prototype-inherited-discriminant` | I2/I16: prototype changes canonical input meaning | Own-field regression and bounded pair | KILLED |
+| `recovery-accepts-schema-invalid-root` | I17: `{}` is treated as `SystemState` | Runtime root/state schema | KILLED |
+| `publication-accepts-invariant-invalid-root` | I17: impossible frontier is published | Pre-publication invariants | KILLED |
 
-All 17 invariants retain explicit enforcement, positive scenario, wrong
-implementation, killing check, explorer/refinement coverage, and limitation
-entries in `docs/INVARIANT_COVERAGE.md`.
+All 17 invariants retain an enforcement location, positive scenario, minimal
+wrong implementation, killing evidence, explorer/refinement disposition, and
+stated limitation in `docs/INVARIANT_COVERAGE.md`.
 
 ## Independent oracle coverage
 
-Independent Rust code now compares:
+Independent Rust code compares:
 
 - external-delivery semantic ID;
 - actor-output intent semantic ID;
@@ -140,8 +154,10 @@ The following remain TypeScript-only:
 - execution, history, and world-head projections;
 - storage publication and recovery.
 
-Rust therefore independently covers the repaired fork/claim authorization
-boundary, but not the JSON recovery or actor-fuel implementations.
+Rust independently covers the repaired fork/claim authorization boundary, but
+not JavaScript runtime schemas, prototype independence, recovery, or actor fuel.
+General TS↔Rust canonical-byte equivalence is not claimed beyond the listed
+shared fixtures.
 
 ## Durability refinement
 
@@ -152,79 +168,96 @@ boundary, but not the JSON recovery or actor-fuel implementations.
 | `claim_effect` | 5 | Exact canonical before or after | PASS |
 | `record_effect_outcome` | 5 | Exact canonical before or after | PASS |
 
-Torn heads, content-corrupt roots, and valid-looking non-JSON roots are
-rejected. The publication model still uses an abstract immutable whole-system
-root and atomic checksummed head slot.
+Additional named checks:
 
-## Architecture changes since the original candidate
+- torn head: rejected;
+- content-corrupt root under a valid-shaped head: rejected;
+- malformed/non-finite head: ignored;
+- content-hash-correct `{}` root: ignored;
+- shape-valid but invariant-invalid root: ignored;
+- shape-valid but invariant-invalid publication: rejected before planning.
 
-The first audit required normative clarification, so three `Proposed` ADRs were
-created:
+The publication model still uses an abstract immutable whole-system root and
+an atomic checksummed head slot.
+
+## Architecture decisions and repair history
+
+Five `Proposed` ADRs now make the repaired rules explicit:
 
 - ADR 0001: claim authority remains with the reserving world;
 - ADR 0002: durable values are restricted to canonical JSON;
-- ADR 0003: turn fuel is a trusted runtime policy.
+- ADR 0003: turn fuel is a trusted runtime policy;
+- ADR 0004: semantic reads use own JSON properties;
+- ADR 0005: storage boundaries validate exact runtime schemas and invariants.
 
-They strengthen or clarify I2, I5, I7, I10, I11, I13, I16, and I17. The
-baseline history was not rewritten. The ADRs remain proposed until independent
-re-review evaluates both their normative text and implementation evidence.
+They strengthen or clarify I2, I3, I5, I7, I10, I11, I13, I16, and I17. The
+baseline and both failed audit verdicts remain unchanged. The ADRs remain
+proposed until independent review evaluates their normative text and evidence.
 
-Repair commits:
+Second-repair commits:
 
-- `e9e648e` — claim-owner lifecycle authorization and TS↔Rust overlap;
-- `991de54` — strict runtime JSON and recovery rejection;
-- `887258e` — intrinsic fixed fuel policy;
-- `29be2f4` — exact repaired gate candidate and remediation evidence.
+- `1c70757` — exact runtime command/state schemas and own-field actor semantics;
+- `f2adacb` — strict head/root validation and pre-publication invariants;
+- `95ece1a` — prototype-safe semantic record maps;
+- `9b68ddf` — regressions, 18 mutants, explorer, and refinement evidence;
+- `ef01d64` — exact source candidate with ADRs and recorded failed re-review.
 
 ## Limitations and unresolved risks
 
-- The actor evaluator remains trusted TypeScript rather than a capability-
-  enforcing WebAssembly sandbox.
-- The explorer consists of one small main graph plus three focused subspaces.
-  Creation, capability operations, general fault composition, and storage
-  microsteps are not one exhaustive combined state space.
-- Rust agreement remains narrow. JSON recovery, actor evaluation, and most
-  provenance transitions have no independent implementation.
+- The actor evaluator remains trusted TypeScript rather than a
+  capability-enforcing WebAssembly sandbox.
+- The explorer consists of one small main graph plus four focused subspaces.
+  Creation, capability operations, general fault composition, storage
+  microsteps, and arbitrary prototype mutations are not one exhaustive space.
+- Rust agreement remains narrow. JavaScript schemas, recovery, actor
+  evaluation, and most provenance transitions have no independent
+  implementation.
+- Current Rust serialization is not claimed to match the TypeScript
+  canonicalizer for every JSON value. Negative zero, decimal rendering, and
+  Unicode key ordering require an explicit portable canonicalization decision
+  before the overlap expands.
 - Canonical JSON hashes logical content, not in-memory alias identity.
+- Deeply nested inputs can reach the JavaScript call-stack limit; the supported
+  maximum nesting depth is not yet specified.
 - Capability lineage target equality is not yet validated because capability
-  derivation commands do not exist; the first audit classified this as
-  non-blocking.
-- Observation-to-evidence association is structurally validated but does not
-  prove an external source statement true.
+  derivation commands do not exist.
+- Observation-to-evidence association is structural and does not prove an
+  external source statement true.
 - Storage assumes immutable whole-system roots and an abstract atomic head
   slot; real concurrency, flush, filesystem, block-device, and power-loss
   behavior are untested.
 - There is no real adapter, cancellation/compensation transition, WebAssembly
   actor, browser runtime, QEMU image, or bootable kernel.
-- Fifteen curated mutants demonstrate sensitivity only to fifteen selected
+- Eighteen curated mutants demonstrate sensitivity only to eighteen selected
   wrong implementations.
 
 ## Required adversarial questions
 
 ### 1. What incorrect implementation could the tests still miss?
 
-An adapter integration could call the external system after changing
+A new semantic field could accidentally use an ordinary property read and
+reopen a prototype channel outside the two fixed bounded inputs. A future
+adapter could also call the external system after changing
 `DispatchStarted` in memory but before its durable head is flushed. The
-abstract storage tests and simulated adapter could each pass independently
-while their physical ordering is wrong.
+abstract model and simulated adapter could pass separately while their physical
+ordering is wrong.
 
 Other plausible misses include alias-only corruption with unchanged JSON
 content, capability derivation across mismatched targets, host nondeterminism
-that stays stable during three runs, and races requiring real concurrent
-writers.
+stable across three runs, excessively deep inputs, and true writer races.
 
 ### 2. What is checked by an independent oracle?
 
 Rust independently checks three semantic IDs, fork ownership isolation, claim
-winner/stale-loser behavior, and the repaired rule that a post-claim child
-cannot begin dispatch for its parent's claim.
+winner/stale-loser behavior, and post-claim child dispatch rejection.
 
-Strict JavaScript JSON validation, recovery, actor fuel, full lifecycle
-history, outcomes, and most provenance remain TypeScript-only.
+Strict JavaScript JSON/schema validation, prototype independence, recovery,
+actor fuel, full lifecycle history, outcomes, and most provenance remain
+TypeScript-only.
 
 ### 3. What minimal trace is currently most dangerous?
 
-The highest-risk boundary trace remains:
+The highest-risk external-boundary trace remains:
 
 1. reserve an external frontier position;
 2. durably record unique owner `DispatchStarted`;
@@ -235,34 +268,35 @@ The highest-risk boundary trace remains:
 The correct result is explicit uncertainty, never automatic retry or invented
 success. V0A has no real adapter/reboot integration to demonstrate it.
 
-For re-review, the three previously failing minimal traces are equally
-important because each must now fail at its intended boundary.
+For the next re-review, both prototype traces and all four new malformed
+storage/publication traces must also be reconstructed independently rather than
+trusted through their named tests.
 
 ### 4. Which rules changed after the baseline?
 
-ADR 0001 made claim progression owner-bound and unique after fork. ADR 0002
-made the runtime/durable domain strict canonical JSON. ADR 0003 removed
-caller-configurable fuel and assigned it to trusted runtime policy. The
-affected numbered invariants are listed above; the changes are explicit rather
-than silently encoded in tests.
+ADR 0001 made claim progression owner-bound. ADR 0002 established strict
+canonical JSON. ADR 0003 assigned fuel to trusted runtime policy. ADR 0004
+excluded inherited JavaScript properties from semantic JSON fields and record
+maps. ADR 0005 required exact state/head/root schemas and full logical
+validation at publication and recovery.
 
 ### 5. What prevents this gate from being considered complete?
 
 Nothing prevents the repaired **self-gate** from being complete at
-`29be2f4fb6999f014fc3e11c0f894abfcd612085`: every required command passed.
+`ef01d642473259000cd9044c4211bc5745b6e62e`: every required command passed.
 
-V0A-HARDENED still cannot clear its release boundary or resume M1 because the
-first independent audit failed and no fresh independent re-review of this
-candidate has passed.
+V0A-HARDENED still cannot clear its release boundary or resume M1 because both
+independent reviews returned FAIL and no fresh independent review of this
+second repaired candidate has passed.
 
 ## Verdict
 
 **SELF-GATE PASS** for
-`29be2f4fb6999f014fc3e11c0f894abfcd612085`.
+`ef01d642473259000cd9044c4211bc5745b6e62e`.
 
-The three known blockers have direct repairs, ordinary regressions, curated
-mutants, bounded counterexample subspaces, and an independent Rust overlap
+All five known blockers have direct repairs, ordinary regressions, curated
+mutants, declared bounded or refinement evidence, and independent Rust overlap
 where applicable. This remains builder evidence, not an independent audit or
 global proof.
 
-Development stops here pending adversarial re-review.
+Development stops here pending another fresh adversarial review.

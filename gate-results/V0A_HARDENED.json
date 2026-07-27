@@ -1,9 +1,9 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "gate": "V0A-HARDENED",
   "status": "SELF-GATE PASS",
   "independentAudit": false,
-  "commit": "29be2f4fb6999f014fc3e11c0f894abfcd612085",
+  "commit": "ef01d642473259000cd9044c4211bc5745b6e62e",
   "baseline": {
     "tag": "v0a-baseline",
     "commit": "d9d3e55a9d37d8176f8b6aac5ecbba095f600450"
@@ -20,16 +20,16 @@
       "name": "npm-ci",
       "command": "npm ci",
       "exitCode": 0,
-      "durationMs": 1051,
-      "stdoutSha256": "5a2a6e1809f309394f758ff7f8a5c772c41d729a1b8c1d971c5adbacab70c58b",
-      "stdout": "\nadded 3 packages, and audited 4 packages in 922ms\n\nfound 0 vulnerabilities\n",
+      "durationMs": 732,
+      "stdoutSha256": "e41589bd6b3752d44ed6d44daec50eb05a8533ab7f0be461593d094e7890eec9",
+      "stdout": "\nadded 3 packages, and audited 4 packages in 681ms\n\nfound 0 vulnerabilities\n",
       "stderr": ""
     },
     {
       "name": "demo",
       "command": "npm run demo:v0a --silent",
       "exitCode": 0,
-      "durationMs": 724,
+      "durationMs": 247,
       "stdoutSha256": "f5ecc1bb07bd6844bb53e68d51bf55056b02784d5afbd60a92ba012ad1e07ec5",
       "stdout": "\nMilestone M0 — one world forks, but reality does not\n====================================================\n\nScope: This is the executable reference model. The receipt is simulated; no real device or network is used yet.\n\n1. One reversible world receives a request\n   The request is evidence from outside, but delivering it does not yet perform an outside action.\n   ✓ External frontier is still 0\n   ✓ The notifier has one message waiting\n   ✓ No effect intent exists yet\n\n2. The world is forked and both branches compute independently\n   Both branches handle the same message and arrive at the same computational state. Their histories remain distinct.\n   ✓ Equivalent computation: YES\n   ✓ Shared semantic intent id: 82c787a403f041b50400142657d8d400\n   ✓ Branch A head: cd0b11da6e02d70f…\n   ✓ Branch B head: 69cbae38dc03d0de…\n\n3. Only one branch can extend the external commitment line\n   Branch A atomically reserves position 1. Branch B still expects position 0, so the model rejects it instead of duplicating the action.\n   ✓ Branch A claim: ACCEPTED\n   ✓ Branch B claim: REJECTED (FrontierConflict)\n   ✓ External frontier advanced from 0 to 1\n\n4. The winning intent crosses the boundary in a controlled order\n   DispatchStarted is recorded before the simulated adapter result. A real adapter is intentionally outside M0.\n   ✓ Durable dispatch marker: RECORDED\n   ✓ Simulated external outcome: SUCCEEDED\n   ✓ Receipt: demo-receipt-001\n\n5. The system can explain why the effect exists\n   The explanation follows the result back through the claim, capability, actor turn, input message, and original observation.\n   ✓ Actor: \"notifier\"\n   ✓ Observation: \"request-001\"\n   ✓ Observation source: \"demo-button\"\n   ✓ Capability rights: [\"SubmitIntent\"]\n   ✓ Claim position: 1\n   ✓ Recorded outcome: \"Succeeded\"\n\nWhat this run proved\n--------------------\n✓ Equivalent branches computed the same result: YES\n✓ Exactly one frontier position was claimed: 1\n✓ The stale branch was rejected: FrontierConflict\n✓ The winning result has recorded evidence: Succeeded\n✓ The recorded receipt is evidence, not a claim that the model knows all of external reality.\n\n",
       "stderr": ""
@@ -38,7 +38,7 @@
       "name": "determinism",
       "command": "npm run determinism:v0a",
       "exitCode": 0,
-      "durationMs": 1663,
+      "durationMs": 586,
       "stdoutSha256": "8aa1cb065a4d38015a87f60232cdcaafa09dd0b9fd8407e742f177f25996bfdd",
       "stdout": "\n> reversible-world-machine@0.0.0 determinism:v0a\n> node --experimental-strip-types gate/determinism-v0a.ts\n\nV0A deterministic replay check\n------------------------------\nProcesses per artifact: 3\nSemantic IDs compared: 4\nState hashes compared: 4\nTrace steps compared: 5\nMachine projection: byte-identical\nHuman demo transcript: byte-identical\nResult: PASS\n",
       "stderr": ""
@@ -47,45 +47,45 @@
       "name": "verify",
       "command": "npm run verify",
       "exitCode": 0,
-      "durationMs": 7862,
-      "stdoutSha256": "5c346d530b1b2ccd68e6e506b0d1c87846aecccecf5d8dfee15e1275308a7cf8",
-      "stdout": "\n> reversible-world-machine@0.0.0 verify\n> npm run verify:model && npm run verify:rust\n\n\n> reversible-world-machine@0.0.0 verify:model\n> npm run check && npm test\n\n\n> reversible-world-machine@0.0.0 check\n> tsc --noEmit\n\n\n> reversible-world-machine@0.0.0 test\n> node --test --experimental-strip-types tests/*.test.ts\n\n✔ bounded exploration finds both claim winners and rejects the stale branch (330.718584ms)\n✔ canonical hashing rejects values outside the complete JSON domain (9.321875ms)\n✔ public commands reject non-JSON payloads without changing state (140.987667ms)\n✔ recovery ignores a higher valid-looking head with a non-JSON root (3.635167ms)\n✔ reference semantic IDs match the shared Rust conformance fixture (19.454417ms)\n✔ reference claim race matches the shared Rust conformance fixture (40.594959ms)\n✔ reference fork-after-claim authorization matches the Rust fixture (15.753666ms)\n✔ M0 demo proves fork equivalence and unique materialization (35.287083ms)\n✔ M0 final state preserves all structural invariants (26.893792ms)\n✔ unified SystemHead publication refines claim_effect at every crash point (187.224791ms)\n✔ split publication creates the forbidden third state (12.81525ms)\n✔ recovery ignores a higher-generation torn head (5.716666ms)\n✔ recovery ignores a valid-looking head whose root content is corrupt (9.469083ms)\n✔ DispatchStarted publication also refines at every crash point (17.744ms)\n✔ every curated V0A architecture mutant is killed (134.406375ms)\n✔ an observation can be delivered without advancing the external frontier (9.8995ms)\n✔ equivalent forks have equal execution hashes and distinct histories (8.09825ms)\n✔ only one compatible branch claims the next frontier position (4.923208ms)\n✔ a deterministic actor fault consumes the message without partial state (3.941791ms)\n✔ effect outcome cannot be recorded before durable dispatch semantics begin (3.959791ms)\n✔ unknown commands cannot inject a caller-selected actor fault (0.394958ms)\n✔ a caller cannot override the durable actor fuel policy (1.205958ms)\n✔ forked worlds do not share mutable actor containers (1.995584ms)\n✔ a fork cannot dispatch or resolve another world's reserved claim (11.149917ms)\n✔ one claim cannot have contradictory terminal outcomes (4.219542ms)\nℹ tests 25\nℹ suites 0\nℹ pass 25\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 815.382917\n\n> reversible-world-machine@0.0.0 verify:rust\n> cargo test --workspace && cargo check -p world-core --target wasm32-wasip1\n\n\nrunning 6 tests\ntest tests::sha256_prefix_uses_canonical_json_bytes ... ok\ntest tests::forked_mutation_does_not_change_its_sibling ... ok\ntest tests::only_one_fork_can_claim_a_frontier_position ... ok\ntest tests::conformance_semantic_ids_match_the_reference_fixture ... ok\ntest tests::conformance_fork_after_claim_keeps_dispatch_authority_with_owner ... ok\ntest tests::conformance_claim_race_matches_the_shared_fixture ... ok\n\ntest result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
-      "stderr": "    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s\n     Running unittests src/lib.rs (target/debug/deps/world_core-80e50d9f9fce66a4)\n     Running unittests src/main.rs (target/debug/deps/world_demo-a3d77e626ef74e3a)\n   Doc-tests world_core\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.03s\n"
+      "durationMs": 2382,
+      "stdoutSha256": "69a4797bae619d62dfdf7524510f5cd7fe135b32153b63c78f0791b9374dc0d9",
+      "stdout": "\n> reversible-world-machine@0.0.0 verify\n> npm run verify:model && npm run verify:rust\n\n\n> reversible-world-machine@0.0.0 verify:model\n> npm run check && npm test\n\n\n> reversible-world-machine@0.0.0 check\n> tsc --noEmit\n\n\n> reversible-world-machine@0.0.0 test\n> node --test --experimental-strip-types tests/*.test.ts\n\n✔ bounded exploration finds both claim winners and rejects the stale branch (64.008ms)\n✔ canonical hashing rejects values outside the complete JSON domain (1.463625ms)\n✔ public commands reject non-JSON payloads without changing state (1.906417ms)\n✔ recovery ignores a higher valid-looking head with a non-JSON root (8.945875ms)\n✔ reference semantic IDs match the shared Rust conformance fixture (1.708625ms)\n✔ reference claim race matches the shared Rust conformance fixture (20.715958ms)\n✔ reference fork-after-claim authorization matches the Rust fixture (22.76025ms)\n✔ M0 demo proves fork equivalence and unique materialization (11.761417ms)\n✔ M0 final state preserves all structural invariants (4.059625ms)\n✔ unified SystemHead publication refines claim_effect at every crash point (41.021917ms)\n✔ split publication creates the forbidden third state (2.265125ms)\n✔ recovery ignores a higher-generation torn head (1.98725ms)\n✔ recovery ignores a valid-looking head whose root content is corrupt (2.146667ms)\n✔ DispatchStarted publication also refines at every crash point (11.390875ms)\n✔ every curated V0A architecture mutant is killed (79.6065ms)\n✔ counter evaluator ignores an inherited message discriminant (9.753917ms)\n✔ public command dispatch ignores an inherited command discriminant (3.260833ms)\n✔ public commands require every operand to be an own data property (1.520125ms)\n✔ record identifiers cannot alias Object.prototype properties (0.742167ms)\n✔ an observation can be delivered without advancing the external frontier (4.165792ms)\n✔ equivalent forks have equal execution hashes and distinct histories (3.648333ms)\n✔ only one compatible branch claims the next frontier position (2.305667ms)\n✔ a deterministic actor fault consumes the message without partial state (0.620542ms)\n✔ effect outcome cannot be recorded before durable dispatch semantics begin (1.814083ms)\n✔ unknown commands cannot inject a caller-selected actor fault (0.202834ms)\n✔ a caller cannot override the durable actor fuel policy (0.591333ms)\n✔ forked worlds do not share mutable actor containers (2.19075ms)\n✔ a fork cannot dispatch or resolve another world's reserved claim (3.435375ms)\n✔ one claim cannot have contradictory terminal outcomes (2.21575ms)\n✔ recovery ignores a content-hash-correct root with no SystemState schema (3.1805ms)\n✔ array-backed map fields fail invariants and cannot win recovery (18.893916ms)\n✔ publication rejects logical states whose shape is valid but invariants fail (2.835125ms)\n✔ recovery ignores malformed and non-finite heads without throwing (9.767084ms)\nℹ tests 33\nℹ suites 0\nℹ pass 33\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 223.553708\n\n> reversible-world-machine@0.0.0 verify:rust\n> cargo test --workspace && cargo check -p world-core --target wasm32-wasip1\n\n\nrunning 6 tests\ntest tests::sha256_prefix_uses_canonical_json_bytes ... ok\ntest tests::forked_mutation_does_not_change_its_sibling ... ok\ntest tests::conformance_claim_race_matches_the_shared_fixture ... ok\ntest tests::only_one_fork_can_claim_a_frontier_position ... ok\ntest tests::conformance_semantic_ids_match_the_reference_fixture ... ok\ntest tests::conformance_fork_after_claim_keeps_dispatch_authority_with_owner ... ok\n\ntest result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nrunning 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
+      "stderr": "    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s\n     Running unittests src/lib.rs (target/debug/deps/world_core-80e50d9f9fce66a4)\n     Running unittests src/main.rs (target/debug/deps/world_demo-a3d77e626ef74e3a)\n   Doc-tests world_core\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.01s\n"
     },
     {
       "name": "conformance",
       "command": "npm run conformance:v0a",
       "exitCode": 0,
-      "durationMs": 699,
-      "stdoutSha256": "b44280702ef08f0cbf9082d56fca9728f867bc43cec971e345f50d580fd9f71d",
-      "stdout": "\n> reversible-world-machine@0.0.0 conformance:v0a\n> node --experimental-strip-types gate/conformance-v0a.ts\n\n✔ reference semantic IDs match the shared Rust conformance fixture (2.038125ms)\n✔ reference claim race matches the shared Rust conformance fixture (10.793292ms)\n✔ reference fork-after-claim authorization matches the Rust fixture (5.359417ms)\nℹ tests 3\nℹ suites 0\nℹ pass 3\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 195.230667\n\nrunning 3 tests\n...\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s\n\nV0A TS ↔ Rust independent implementation overlap\n------------------------------------------------\nCompared transitions:\n  ✓ fork_world ownership isolation\n  ✓ claim_effect winner\n  ✓ claim_effect stale-branch rejection\n  ✓ mark_dispatch_started claim-owner authorization after fork\nCompared deterministic derivations:\n  ✓ external-delivery semantic ID\n  ✓ actor-output intent semantic ID\n  ✓ frontier claim semantic ID\nStill TypeScript-only:\n  - create_world full history\n  - create_actor and bootstrap capability\n  - append_observation\n  - deliver_observation full envelope/provenance\n  - step_actor success and fault\n  - mark_dispatch_started history and provenance\n  - record_effect_outcome\n  - declare_external_evidence\n  - execution/history/world-head projections\n  - storage publication and recovery\nScope: independent agreement only for the listed overlap; this is not full runtime equivalence.\nResult: PASS\n",
+      "durationMs": 277,
+      "stdoutSha256": "9fb8aa7fa5067b96ce658c42e86fcb72a76138daf2b90dbcf127d425c9aeda39",
+      "stdout": "\n> reversible-world-machine@0.0.0 conformance:v0a\n> node --experimental-strip-types gate/conformance-v0a.ts\n\n✔ reference semantic IDs match the shared Rust conformance fixture (0.722375ms)\n✔ reference claim race matches the shared Rust conformance fixture (5.211417ms)\n✔ reference fork-after-claim authorization matches the Rust fixture (2.575792ms)\nℹ tests 3\nℹ suites 0\nℹ pass 3\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 82.031542\n\nrunning 3 tests\n...\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s\n\nV0A TS ↔ Rust independent implementation overlap\n------------------------------------------------\nCompared transitions:\n  ✓ fork_world ownership isolation\n  ✓ claim_effect winner\n  ✓ claim_effect stale-branch rejection\n  ✓ mark_dispatch_started claim-owner authorization after fork\nCompared deterministic derivations:\n  ✓ external-delivery semantic ID\n  ✓ actor-output intent semantic ID\n  ✓ frontier claim semantic ID\nStill TypeScript-only:\n  - create_world full history\n  - create_actor and bootstrap capability\n  - append_observation\n  - deliver_observation full envelope/provenance\n  - step_actor success and fault\n  - mark_dispatch_started history and provenance\n  - record_effect_outcome\n  - declare_external_evidence\n  - execution/history/world-head projections\n  - storage publication and recovery\nScope: independent agreement only for the listed overlap; this is not full runtime equivalence.\nResult: PASS\n",
       "stderr": ""
     },
     {
       "name": "exploration",
       "command": "npm run explore:v0a",
       "exitCode": 0,
-      "durationMs": 489,
-      "stdoutSha256": "2f023fc3bd2a99be829ce1a66eaf9ccf350c8f53cf6aea31721eebeb3ceee4f6",
-      "stdout": "\n> reversible-world-machine@0.0.0 explore:v0a\n> node --experimental-strip-types gate/explore-v0a.ts\n\nV0A bounded exploration\n------------------------\nConfiguration: 2 worlds, 1 domain, 1 shared intent, 3 outcomes\nMaximum depth: 4\nReachable states: 11\nExplored transitions: 20\nRejected transitions: 10\nDeduplicated states: 0\nInvariant violations: 0\nScope: all states of this finite configuration through depth 4; no global proof is claimed.\n\nV0A adversarial fork-after-claim subspace\n-----------------------------------------\nReservation subspace: 3 transitions, 1 child dispatch ownership rejection\nDispatch subspace: 7 transitions, 3 child outcome ownership rejections\nScope: one owner, one post-claim child, and three outcomes through depth 2; no global proof is claimed.\n\nV0A adversarial JSON-domain subspace\n------------------------------------\nJSON-domain subspace: 4 transitions, 4 invalid-value rejections\nScope: NaN, Infinity, undefined, and a sparse array at observation ingress; no global proof is claimed.\n\nV0A adversarial fuel-policy subspace\n------------------------------------\nFuel-policy subspace: 2 transitions, 1 caller-override rejection\nScope: one increment message with trusted actor fuel versus one injected per-turn override; no global proof is claimed.\n",
+      "durationMs": 163,
+      "stdoutSha256": "c4b9a3b958fb177962a0148376de017f476e9ace2d7a853da245a87625cedb84",
+      "stdout": "\n> reversible-world-machine@0.0.0 explore:v0a\n> node --experimental-strip-types gate/explore-v0a.ts\n\nV0A bounded exploration\n------------------------\nConfiguration: 2 worlds, 1 domain, 1 shared intent, 3 outcomes\nMaximum depth: 4\nReachable states: 11\nExplored transitions: 20\nRejected transitions: 10\nDeduplicated states: 0\nInvariant violations: 0\nScope: all states of this finite configuration through depth 4; no global proof is claimed.\n\nV0A adversarial fork-after-claim subspace\n-----------------------------------------\nReservation subspace: 3 transitions, 1 child dispatch ownership rejection\nDispatch subspace: 7 transitions, 3 child outcome ownership rejections\nScope: one owner, one post-claim child, and three outcomes through depth 2; no global proof is claimed.\n\nV0A adversarial JSON-domain subspace\n------------------------------------\nJSON-domain subspace: 4 transitions, 4 invalid-value rejections\nScope: NaN, Infinity, undefined, and a sparse array at observation ingress; no global proof is claimed.\n\nV0A adversarial fuel-policy subspace\n------------------------------------\nFuel-policy subspace: 2 transitions, 1 caller-override rejection\nScope: one increment message with trusted actor fuel versus one injected per-turn override; no global proof is claimed.\n\nV0A adversarial prototype-semantics subspace\n--------------------------------------------\nPrototype subspace: 4 evaluations, 2 prototype-stable result pairs\nScope: one missing command discriminant and one missing actor-message discriminant, each under clean and polluted Object.prototype; no global proof is claimed.\n",
       "stderr": ""
     },
     {
       "name": "mutations",
       "command": "npm run mutation:v0a",
       "exitCode": 0,
-      "durationMs": 536,
-      "stdoutSha256": "e56269280d8710585a9ccfa47c3db75f45cb445d4c986b6508f0e185489fc1f8",
-      "stdout": "\n> reversible-world-machine@0.0.0 mutation:v0a\n> node --experimental-strip-types gate/mutation-v0a.ts\n\nV0A curated architecture mutations\n----------------------------------\nKILLED duplicate-frontier-position (I7)\n  wrong: Two branches reserve the same domain/frontier position.\n  detector: assertSystemInvariants: duplicate frontier claim\nKILLED claim-leaves-world-cursor-stale (I8)\n  wrong: Domain frontier advances while the winning world cursor stays old.\n  detector: assertSystemInvariants: claim incorporated by winning world\nKILLED fault-applies-partial-turn-delta (I12)\n  wrong: A fault installs a new actor state version.\n  detector: assertSystemInvariants: fault stateBefore equality\nKILLED outcome-before-dispatch-started (I10)\n  wrong: A Reserved intent jumps directly to Succeeded.\n  detector: assertSystemInvariants: DispatchStarted/EffectOutcome history\nKILLED world-identity-pollutes-execution-hash (I2)\n  wrong: ExecutionStateHash includes world identity.\n  detector: equivalent-fork execution hash equality\nKILLED provenance-drops-observation-delivery-edge (I13)\n  wrong: An envelope references an observation that is not recorded.\n  detector: assertSystemInvariants: external observation reachability\nKILLED split-world-domain-publication (I17)\n  wrong: ExternalDomain publishes after-state while World stays before-state.\n  detector: durability refinement and frontier/claim structural invariant\nKILLED recovery-accepts-corrupt-root (I17)\n  wrong: Recovery trusts head checksum without hashing root content.\n  detector: recovery content-hash verification\nKILLED canonicalizer-coerces-non-json (I17)\n  wrong: Canonical hashing silently serializes NaN as null.\n  detector: strict JSON-domain canonicalizer and recovery hash validation\nKILLED semantic-id-uses-host-nondeterminism (I16)\n  wrong: Semantic ID incorporates a host UUID.\n  detector: same-input semantic ID equality\nKILLED fork-shares-mutable-containers (I15)\n  wrong: Fork reuses the source actor map by reference.\n  detector: fork mutable-container identity and sibling-isolation test\nKILLED fork-reuses-live-claim-authority (I5)\n  wrong: A post-claim child records DispatchStarted for its parent's claim.\n  detector: claim-owner command guard and DispatchStarted provenance invariant\nKILLED capability-amplifies-rights (I4)\n  wrong: An EffectPort capability gains an unknown Admin right.\n  detector: assertSystemInvariants: target-compatible right set\nKILLED rejected-command-mutates-state (I3)\n  wrong: A rejected command increments logical time before returning.\n  detector: rejected-command state hash equality\nKILLED caller-controls-step-fuel (I11)\n  wrong: step_actor forwards a caller-supplied fuel limit into evaluation.\n  detector: public command shape and CallerControlledFuel rejection\nResult: 15/15 killed\n",
+      "durationMs": 163,
+      "stdoutSha256": "ee6b18923aa68c6bc42b0e2e0e42f3a41c7635784eb5d5957ec13c1f46de297a",
+      "stdout": "\n> reversible-world-machine@0.0.0 mutation:v0a\n> node --experimental-strip-types gate/mutation-v0a.ts\n\nV0A curated architecture mutations\n----------------------------------\nKILLED duplicate-frontier-position (I7)\n  wrong: Two branches reserve the same domain/frontier position.\n  detector: assertSystemInvariants: duplicate frontier claim\nKILLED claim-leaves-world-cursor-stale (I8)\n  wrong: Domain frontier advances while the winning world cursor stays old.\n  detector: assertSystemInvariants: claim incorporated by winning world\nKILLED fault-applies-partial-turn-delta (I12)\n  wrong: A fault installs a new actor state version.\n  detector: assertSystemInvariants: fault stateBefore equality\nKILLED outcome-before-dispatch-started (I10)\n  wrong: A Reserved intent jumps directly to Succeeded.\n  detector: assertSystemInvariants: DispatchStarted/EffectOutcome history\nKILLED world-identity-pollutes-execution-hash (I2)\n  wrong: ExecutionStateHash includes world identity.\n  detector: equivalent-fork execution hash equality\nKILLED provenance-drops-observation-delivery-edge (I13)\n  wrong: An envelope references an observation that is not recorded.\n  detector: assertSystemInvariants: external observation reachability\nKILLED split-world-domain-publication (I17)\n  wrong: ExternalDomain publishes after-state while World stays before-state.\n  detector: durability refinement and frontier/claim structural invariant\nKILLED recovery-accepts-corrupt-root (I17)\n  wrong: Recovery trusts head checksum without hashing root content.\n  detector: recovery content-hash verification\nKILLED canonicalizer-coerces-non-json (I17)\n  wrong: Canonical hashing silently serializes NaN as null.\n  detector: strict JSON-domain canonicalizer and recovery hash validation\nKILLED semantic-id-uses-host-nondeterminism (I16)\n  wrong: Semantic ID incorporates a host UUID.\n  detector: same-input semantic ID equality\nKILLED fork-shares-mutable-containers (I15)\n  wrong: Fork reuses the source actor map by reference.\n  detector: fork mutable-container identity and sibling-isolation test\nKILLED fork-reuses-live-claim-authority (I5)\n  wrong: A post-claim child records DispatchStarted for its parent's claim.\n  detector: claim-owner command guard and DispatchStarted provenance invariant\nKILLED capability-amplifies-rights (I4)\n  wrong: An EffectPort capability gains an unknown Admin right.\n  detector: assertSystemInvariants: target-compatible right set\nKILLED rejected-command-mutates-state (I3)\n  wrong: A rejected command increments logical time before returning.\n  detector: rejected-command state hash equality\nKILLED caller-controls-step-fuel (I11)\n  wrong: step_actor forwards a caller-supplied fuel limit into evaluation.\n  detector: public command shape and CallerControlledFuel rejection\nKILLED prototype-inherited-discriminant (I16)\n  wrong: Command dispatch reads an inherited kind absent from canonical bytes.\n  detector: own-data-property command schema and prototype-stability regression\nKILLED recovery-accepts-schema-invalid-root (I17)\n  wrong: Recovery accepts any content-hash-correct JSON object as SystemState.\n  detector: SystemRoot/SystemState runtime schema validation\nKILLED publication-accepts-invariant-invalid-root (I17)\n  wrong: Publication hashes and exposes a shape-valid state with an impossible frontier.\n  detector: pre-publication full invariant validation\nResult: 18/18 killed\n",
       "stderr": ""
     },
     {
       "name": "refinement",
       "command": "npm run refinement:v0a",
       "exitCode": 0,
-      "durationMs": 510,
-      "stdoutSha256": "de324ba84fb36cbca3cb0313ee4d87d2ff150006eef0c2cb3b2c8fc75cbf6512",
-      "stdout": "\n> reversible-world-machine@0.0.0 refinement:v0a\n> node --experimental-strip-types gate/refinement-v0a.ts\n\nV0A durability refinement\n--------------------------\nstep_actor: 5 crash prefixes, exact before/after only\nfork_world: 5 crash prefixes, exact before/after only\nclaim_effect: 5 crash prefixes, exact before/after only\nrecord_effect_outcome: 5 crash prefixes, exact before/after only\nTorn head: rejected\nCorrupt root: rejected\nResult: PASS\n",
+      "durationMs": 177,
+      "stdoutSha256": "ded8cf594cdce8b7eb3e1588e8bfbe0170c7afb2dc04a24575d106757fa8176e",
+      "stdout": "\n> reversible-world-machine@0.0.0 refinement:v0a\n> node --experimental-strip-types gate/refinement-v0a.ts\n\nV0A durability refinement\n--------------------------\nstep_actor: 5 crash prefixes, exact before/after only\nfork_world: 5 crash prefixes, exact before/after only\nclaim_effect: 5 crash prefixes, exact before/after only\nrecord_effect_outcome: 5 crash prefixes, exact before/after only\nTorn head: rejected\nCorrupt root: rejected\nMalformed head: ignored\nSchema-invalid root: ignored\nInvariant-invalid root: ignored\nInvariant-invalid publication: rejected\nResult: PASS\n",
       "stderr": ""
     }
   ],
@@ -123,6 +123,11 @@
         "maximumDepth": 1,
         "exploredTransitions": 2,
         "callerOverrideRejections": 1
+      },
+      "prototypeSemantics": {
+        "evaluations": 4,
+        "stableResultPairs": 2,
+        "globalProofClaimed": false
       }
     },
     "globalProofClaimed": false
@@ -202,6 +207,21 @@
       "id": "caller-controls-step-fuel",
       "invariant": 11,
       "result": "KILLED"
+    },
+    {
+      "id": "prototype-inherited-discriminant",
+      "invariant": 16,
+      "result": "KILLED"
+    },
+    {
+      "id": "recovery-accepts-schema-invalid-root",
+      "invariant": 17,
+      "result": "KILLED"
+    },
+    {
+      "id": "publication-accepts-invariant-invalid-root",
+      "invariant": 17,
+      "result": "KILLED"
     }
   ],
   "refinement": {
@@ -228,7 +248,11 @@
       }
     ],
     "tornHeadRejected": true,
-    "corruptRootRejected": true
+    "corruptRootRejected": true,
+    "malformedHeadIgnored": true,
+    "schemaInvalidRootIgnored": true,
+    "invariantInvalidRootIgnored": true,
+    "invariantInvalidPublicationRejected": true
   },
   "oracle": {
     "comparedTransitions": [
@@ -257,7 +281,7 @@
   },
   "limitations": [
     "The actor evaluator is trusted TypeScript, not a capability-enforcing sandbox.",
-    "Bounded exploration covers one main finite configuration plus three declared focused subspaces.",
+    "Bounded exploration covers one main finite configuration plus four declared focused subspaces.",
     "The Rust oracle covers semantic IDs, fork isolation, frontier claims, and post-claim dispatch authorization only.",
     "Storage publication uses an abstract whole-system root and atomic head slot.",
     "No real external adapter, WebAssembly actor, or hardware kernel participates in V0A."
