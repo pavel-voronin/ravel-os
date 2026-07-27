@@ -18,6 +18,7 @@
     "demo:rust": "cargo run --locked -q -p world-demo",
     "demo:sandbox": "cargo run --locked -q -p world-sandbox-demo",
     "demo:kernel": "node --experimental-strip-types demo/kernel.ts",
+    "demo:persistence": "node --experimental-strip-types demo/persistence.ts",
     "demo:web": "node demo/web/serve.mjs",
     "explore:v0a": "node --experimental-strip-types gate/explore-v0a.ts",
     "gate:v0a": "node --experimental-strip-types gate/v0a.ts",

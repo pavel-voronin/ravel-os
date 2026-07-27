@@ -6,7 +6,7 @@ export const KERNEL_TARGET = "riscv64gc-unknown-none-elf";
 export const KERNEL_ARTIFACT =
   "target/riscv64gc-unknown-none-elf/release/world-kernel";
 
-export const EXPECTED_BOOT_TRANSCRIPT = [
+export const EXPECTED_M5_RUNTIME_TRANSCRIPT = [
   "Reversible World Machine — M5 world runtime on capability IPC",
   "===============================================================",
   "[boot] QEMU virt hart 0 entered machine mode",
@@ -35,6 +35,10 @@ export const EXPECTED_BOOT_TRANSCRIPT = [
   "[frontier] branch A claimed position 1; stale branch B was denied",
   "[intent] reversible intent 350 recorded; no external adapter called",
   "[explain] state 42 <- observation 35 <- parent state 7",
+].join("\n");
+
+export const EXPECTED_BOOT_TRANSCRIPT = [
+  EXPECTED_M5_RUNTIME_TRANSCRIPT,
   "[shutdown] controlled QEMU finisher",
   "RWM-M5 PASS",
   "",
