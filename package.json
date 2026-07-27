@@ -6,8 +6,11 @@
   "scripts": {
     "check": "tsc --noEmit",
     "demo": "node --experimental-strip-types demo/cli.ts",
+    "demo:rust": "cargo run -q -p world-demo",
     "test": "node --test --experimental-strip-types tests/*.test.ts",
-    "verify": "npm run check && npm test"
+    "verify:model": "npm run check && npm test",
+    "verify:rust": "cargo test --workspace && cargo check -p world-core --target wasm32-wasip1",
+    "verify": "npm run verify:model && npm run verify:rust"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

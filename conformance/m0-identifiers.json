@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "identifiers": [
+    {
+      "name": "input-envelope",
+      "parts": [
+        "external-delivery",
+        "request-001",
+        "notifier"
+      ],
+      "expected": "bc59acd6fde0a7f0d91f46c3441f1f50"
+    },
+    {
+      "name": "effect-intent",
+      "parts": [
+        "actor-output",
+        "notifier",
+        "bc59acd6fde0a7f0d91f46c3441f1f50",
+        "intent",
+        0
+      ],
+      "expected": "82c787a403f041b50400142657d8d400"
+    },
+    {
+      "name": "frontier-claim",
+      "parts": [
+        "claim",
+        "demo-reality",
+        1
+      ],
+      "expected": "6e5495c3fc16555750a459a9bb2b3dec"
+    }
+  ]
+}

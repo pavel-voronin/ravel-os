@@ -1,0 +1,258 @@
+#![no_std]
+
+extern crate alloc;
+
+use alloc::{
+    collections::BTreeMap,
+    format,
+    string::{String, ToString},
+};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum IntentStatus {
+    Pending,
+    Reserved { claim_id: String, position: u64 },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EffectIntent {
+    pub id: String,
+    pub status: IntentStatus,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct World {
+    pub id: String,
+    pub external_cursor: u64,
+    pub intents: BTreeMap<String, EffectIntent>,
+}
+
+impl World {
+    #[must_use]
+    pub fn new(id: impl Into<String>, external_cursor: u64) -> Self {
+        Self {
+            id: id.into(),
+            external_cursor,
+            intents: BTreeMap::new(),
+        }
+    }
+
+    pub fn add_pending_intent(&mut self, intent_id: impl Into<String>) {
+        let id = intent_id.into();
+        self.intents.insert(
+            id.clone(),
+            EffectIntent {
+                id,
+                status: IntentStatus::Pending,
+            },
+        );
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExternalDomain {
+    pub id: String,
+    pub current_frontier: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Claim {
+    pub id: String,
+    pub domain_id: String,
+    pub position: u64,
+    pub world_id: String,
+    pub intent_id: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct System {
+    pub domain: ExternalDomain,
+    pub worlds: BTreeMap<String, World>,
+    pub claims: BTreeMap<String, Claim>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Error {
+    WorldAlreadyExists,
+    UnknownWorld,
+    UnknownIntent,
+    IntentNotPending,
+    FrontierConflict,
+    ClaimAlreadyExists,
+}
+
+impl System {
+    #[must_use]
+    pub fn new(domain_id: impl Into<String>) -> Self {
+        Self {
+            domain: ExternalDomain {
+                id: domain_id.into(),
+                current_frontier: 0,
+            },
+            worlds: BTreeMap::new(),
+            claims: BTreeMap::new(),
+        }
+    }
+
+    pub fn insert_world(&mut self, world: World) -> Result<(), Error> {
+        if self.worlds.contains_key(&world.id) {
+            return Err(Error::WorldAlreadyExists);
+        }
+        self.worlds.insert(world.id.clone(), world);
+        Ok(())
+    }
+
+    pub fn fork_world(&mut self, source_id: &str, child_id: &str) -> Result<(), Error> {
+        if self.worlds.contains_key(child_id) {
+            return Err(Error::WorldAlreadyExists);
+        }
+        let source = self.worlds.get(source_id).ok_or(Error::UnknownWorld)?;
+        let mut child = source.clone();
+        child.id = child_id.to_string();
+        self.worlds.insert(child.id.clone(), child);
+        Ok(())
+    }
+
+    pub fn claim_effect(
+        &mut self,
+        world_id: &str,
+        intent_id: &str,
+        expected_frontier: u64,
+    ) -> Result<Claim, Error> {
+        let world = self.worlds.get_mut(world_id).ok_or(Error::UnknownWorld)?;
+        let intent = world
+            .intents
+            .get_mut(intent_id)
+            .ok_or(Error::UnknownIntent)?;
+        if intent.status != IntentStatus::Pending {
+            return Err(Error::IntentNotPending);
+        }
+        if world.external_cursor != expected_frontier
+            || self.domain.current_frontier != expected_frontier
+        {
+            return Err(Error::FrontierConflict);
+        }
+
+        let position = expected_frontier + 1;
+        let claim_id = semantic_id(&[
+            Value::String("claim".to_string()),
+            Value::String(self.domain.id.clone()),
+            Value::Number(position.into()),
+        ]);
+        if self.claims.contains_key(&claim_id) {
+            return Err(Error::ClaimAlreadyExists);
+        }
+
+        let claim = Claim {
+            id: claim_id.clone(),
+            domain_id: self.domain.id.clone(),
+            position,
+            world_id: world_id.to_string(),
+            intent_id: intent_id.to_string(),
+        };
+        intent.status = IntentStatus::Reserved {
+            claim_id: claim_id.clone(),
+            position,
+        };
+        world.external_cursor = position;
+        self.domain.current_frontier = position;
+        self.claims.insert(claim_id, claim.clone());
+        Ok(claim)
+    }
+}
+
+#[must_use]
+pub fn semantic_id(parts: &[Value]) -> String {
+    let serialized = serde_json::to_string(parts).expect("ID parts are serializable JSON");
+    let digest = Sha256::digest(serialized.as_bytes());
+    let mut output = String::with_capacity(32);
+    for byte in &digest[..16] {
+        output.push_str(&format!("{byte:02x}"));
+    }
+    output
+}
+
+#[cfg(test)]
+extern crate std;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn semantic_ids_match_the_reference_fixture() {
+        let fixture: Value =
+            serde_json::from_str(include_str!("../../../conformance/m0-identifiers.json"))
+                .expect("valid conformance fixture");
+        let identifiers = fixture["identifiers"]
+            .as_array()
+            .expect("identifier fixture array");
+
+        for identifier in identifiers {
+            let parts = identifier["parts"].as_array().expect("parts array");
+            let expected = identifier["expected"].as_str().expect("expected id");
+            assert_eq!(
+                semantic_id(parts),
+                expected,
+                "fixture {} diverged",
+                identifier["name"]
+            );
+        }
+    }
+
+    #[test]
+    fn only_one_fork_can_claim_a_frontier_position() {
+        let mut system = System::new("demo-reality");
+        let mut original = World::new("original", 0);
+        original.add_pending_intent("intent");
+        system.insert_world(original).expect("insert original");
+        system.fork_world("original", "branch-a").expect("fork A");
+        system.fork_world("original", "branch-b").expect("fork B");
+
+        let claim = system
+            .claim_effect("branch-a", "intent", 0)
+            .expect("branch A claim");
+        assert_eq!(claim.position, 1);
+        assert_eq!(
+            system.claim_effect("branch-b", "intent", 0),
+            Err(Error::FrontierConflict)
+        );
+        assert_eq!(system.domain.current_frontier, 1);
+        assert_eq!(system.claims.len(), 1);
+    }
+
+    #[test]
+    fn forked_mutation_does_not_change_its_sibling() {
+        let mut system = System::new("demo-reality");
+        let mut original = World::new("original", 0);
+        original.add_pending_intent("intent");
+        system.insert_world(original).expect("insert original");
+        system.fork_world("original", "branch-a").expect("fork A");
+        system.fork_world("original", "branch-b").expect("fork B");
+
+        system
+            .worlds
+            .get_mut("branch-a")
+            .expect("branch A")
+            .add_pending_intent("only-in-a");
+
+        assert!(
+            !system
+                .worlds
+                .get("branch-b")
+                .expect("branch B")
+                .intents
+                .contains_key("only-in-a")
+        );
+    }
+
+    #[test]
+    fn sha256_prefix_uses_canonical_json_bytes() {
+        assert_eq!(
+            semantic_id(&[Value::String("hello".to_string())]),
+            "c7a0f7154e64cd96c617f251dc12c439"
+        );
+    }
+}
