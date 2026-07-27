@@ -1,0 +1,100 @@
+# Release gates
+
+## Gate vocabulary
+
+- **SELF-GATE**: checks run by the primary builder.
+- **ADVERSARIAL AUDIT**: a separate fresh reviewer attempts falsification.
+- **PASS**: all required checks passed at the exact reported commit.
+- **FAIL**: at least one required check failed, was skipped, or lacks evidence.
+
+A self-gate is never an adversarial audit.
+
+## V0A-BASELINE
+
+Annotated tag: `v0a-baseline`.
+
+Purpose: preserve the completed TypeScript M0 demonstration before portable
+Rust work began. It is historical evidence, not a hardened release.
+
+## V0A-HARDENED
+
+Required commands:
+
+```text
+npm ci
+npm run demo:v0a
+npm run explore:v0a
+npm run mutation:v0a
+npm run refinement:v0a
+npm run gate:v0a
+```
+
+Required artifacts:
+
+- `docs/INVARIANT_COVERAGE.md`
+- `docs/reports/V0A_HARDENED_REPORT.md`
+- machine-readable gate result
+- shared TS↔Rust fixture coverage statement
+- curated mutation results
+- bounded exploration statistics
+- durability refinement statistics
+
+Exit criterion: SELF-GATE PASS at a clean commit, followed by a pause for an
+independent adversarial review.
+
+## M1 — Portable deterministic runtime
+
+Entry: V0A-HARDENED self-gate and adversarial audit have no unresolved blocker.
+
+Exit:
+
+- full overlapping transition agreement with the TypeScript oracle;
+- host and WebAssembly execution;
+- deterministic fuel-bounded actors;
+- no ambient host authority;
+- complete human-readable M0-equivalent Rust demo.
+
+## M2 — Bootable RISC-V nucleus
+
+Entry: M1 gate passes.
+
+Exit:
+
+- QEMU boot, UART, traps, paging, user mode, two isolated tasks;
+- reproducible boot transcript;
+- negative memory-isolation test;
+- controlled shutdown with machine-readable pass/fail marker.
+
+## M3 — Capability microkernel
+
+Entry: boot nucleus gate passes.
+
+Exit:
+
+- capability-controlled kernel objects and IPC;
+- non-amplification, denial, transfer, attenuation, and revocation tests;
+- deterministic single-core scheduling;
+- user-visible authority demo.
+
+## M4 — World runtime and persistence
+
+Entry: capability kernel gate passes.
+
+Exit:
+
+- actor runtime above kernel IPC;
+- durable world store and recovery;
+- fork/replay/provenance on QEMU;
+- controlled RealityBroker simulation;
+- complete end-to-end guided demo.
+
+## Release
+
+Entry: all previous gates pass.
+
+Exit:
+
+- tagged reproducible WebAssembly and QEMU artifacts;
+- clean-machine instructions;
+- all acceptance criteria mapped to current evidence;
+- independent adversarial audit with no unresolved release blocker.

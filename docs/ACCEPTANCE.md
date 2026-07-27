@@ -1,0 +1,71 @@
+# Acceptance criteria
+
+## Evidence rules
+
+Every accepted deliverable must have:
+
+- one documented command from a clean checkout;
+- deterministic machine-readable output or transcript;
+- positive and negative automated checks;
+- a plain-language demonstration;
+- known limitations stated beside the result;
+- a focused commit whose parent is also buildable or intentionally documented.
+
+Commands must fail with a non-zero exit status when their asserted property is
+false.
+
+## V0A-HARDENED
+
+V0A-HARDENED is accepted only when `npm run gate:v0a`:
+
+1. starts from dependency state reproducible with `npm ci`;
+2. runs the V0A demo three times and compares its semantic projection;
+3. passes ordinary TypeScript and portable Rust tests;
+4. reports TS↔Rust conformance coverage without overstating it;
+5. exhaustively explores the declared finite configuration and bound;
+6. kills every required curated mutant with a named check;
+7. checks crash-prefix refinement for `step_actor`, `fork_world`,
+   `claim_effect`, and `record_effect_outcome`;
+8. rejects torn heads and corrupt roots;
+9. writes a machine-readable gate result;
+10. supports a report whose commit and results are exact.
+
+The successful self-gate must be followed by a fresh adversarial review before
+M1 expansion resumes.
+
+## Portable runtime
+
+- The Rust core compiles without host I/O assumptions.
+- Host and WebAssembly builds execute the same transition contract.
+- Shared conformance fixtures cover every overlapping TS↔Rust transition.
+- Deterministic actor execution is fuel-bounded and has no ambient authority.
+- The complete guided scenario runs on the Rust host and WebAssembly targets.
+
+## Bootable kernel
+
+- A versioned RISC-V image boots on QEMU `virt` with one command.
+- Kernel memory is isolated from user tasks.
+- Frames, address spaces, tasks, endpoints, IRQs, and capabilities have
+  negative access tests.
+- At least two user tasks communicate only when authority permits it.
+- The world runtime runs in user space above kernel IPC.
+- The kernel transcript demonstrates actor turn, fork, denial, provenance,
+  and controlled external intent handling.
+
+## Persistence and replay
+
+- Virtio-backed immutable records and double-slot `SystemHead` survive reboot.
+- Crash injection exposes only exact before/after logical states.
+- Replay of a fixed observation/delivery sequence produces the same semantic
+  hashes.
+- Competing branches cannot claim one external position.
+- Ambiguous external outcomes remain explicit and cannot be silently retried
+  unless adapter policy permits it.
+
+## Demonstration release
+
+- Clean-machine build and launch are automated.
+- A browser/WebAssembly demo and a QEMU kernel demo are both available.
+- Each visible claim links to an automated test and relevant invariant.
+- Release artifacts are reproducible from a tag.
+- An independent final adversarial audit has no unresolved release blocker.
