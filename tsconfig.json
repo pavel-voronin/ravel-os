@@ -10,5 +10,10 @@
     "noEmit": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["model/**/*.ts", "durability/**/*.ts", "tests/**/*.ts"]
+  "include": [
+    "model/**/*.ts",
+    "durability/**/*.ts",
+    "demo/**/*.ts",
+    "tests/**/*.ts"
+  ]
 }

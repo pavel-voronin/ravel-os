@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit",
+    "demo": "node --experimental-strip-types demo/cli.ts",
     "test": "node --test --experimental-strip-types tests/*.test.ts",
     "verify": "npm run check && npm test"
   },

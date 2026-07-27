@@ -416,6 +416,16 @@ export function apply(input: SystemState, command: Command): ApplyResult {
           stateAfter: newStateId,
           outgoingMessageIds,
           intentIds,
+          capabilitiesUsed: [
+            ...new Set([
+              ...result.delta.outgoingMessages.map(
+                (message) => message.capabilityUsed,
+              ),
+              ...result.delta.effectIntents.map(
+                (intent) => intent.capabilityUsed,
+              ),
+            ]),
+          ],
         },
       };
       world.history.push(turnHistoryId);
