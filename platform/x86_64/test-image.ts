@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createConnection } from "node:net";
+import { createSocket, type Socket } from "node:dgram";
 import { join } from "node:path";
 
 interface FirmwarePair {
@@ -249,6 +250,27 @@ async function sendKeys(socketPath: string): Promise<void> {
     "u",
     "s",
     "ret",
+    "n",
+    "e",
+    "t",
+    "ret",
+    "n",
+    "e",
+    "t",
+    "spc",
+    "r",
+    "e",
+    "a",
+    "d",
+    "o",
+    "n",
+    "l",
+    "y",
+    "ret",
+    "n",
+    "e",
+    "t",
+    "ret",
     "s",
     "h",
     "u",
@@ -287,6 +309,10 @@ async function runKeyboardIrqTest(
       `if=none,id=rwm,file=${releaseImage},format=raw`,
       "-device",
       "virtio-blk-pci,drive=rwm,disable-modern=on",
+      "-netdev",
+      "user,id=interactive_net,restrict=on",
+      "-device",
+      "virtio-net-pci,netdev=interactive_net,disable-modern=on,mac=52:54:00:12:34:56",
       "-snapshot",
       "-serial",
       "stdio",
@@ -345,6 +371,261 @@ async function runKeyboardIrqTest(
   });
 }
 
+const networkGuestMac = Buffer.from([0x52, 0x54, 0x00, 0x12, 0x34, 0x56]);
+const networkHarnessMac = Buffer.from([0x52, 0x54, 0x00, 0xab, 0xcd, 0xef]);
+const networkGuestIp = Buffer.from([10, 0, 2, 15]);
+const networkHarnessIp = Buffer.from([10, 0, 2, 2]);
+const networkSourcePort = 55_000;
+
+function internetChecksum(bytes: Buffer): number {
+  let sum = 0;
+  for (let index = 0; index < bytes.length; index += 2) {
+    sum +=
+      bytes[index]! * 256 +
+      (index + 1 < bytes.length ? bytes[index + 1]! : 0);
+  }
+  while (sum > 0xffff) {
+    sum = (sum & 0xffff) + Math.floor(sum / 0x1_0000);
+  }
+  return (~sum) & 0xffff;
+}
+
+function udpEthernetRequest(destinationPort: number): Buffer {
+  const payload = Buffer.from("hello-rwm");
+  const ipBytes = 20;
+  const udpBytes = 8;
+  const ipTotal = ipBytes + udpBytes + payload.length;
+  const frame = Buffer.alloc(Math.max(60, 14 + ipTotal));
+  networkGuestMac.copy(frame, 0);
+  networkHarnessMac.copy(frame, 6);
+  frame.writeUInt16BE(0x0800, 12);
+  const ip = 14;
+  frame[ip] = 0x45;
+  frame.writeUInt16BE(ipTotal, ip + 2);
+  frame.writeUInt16BE(1, ip + 4);
+  frame[ip + 8] = 64;
+  frame[ip + 9] = 17;
+  networkHarnessIp.copy(frame, ip + 12);
+  networkGuestIp.copy(frame, ip + 16);
+  frame.writeUInt16BE(internetChecksum(frame.subarray(ip, ip + ipBytes)), ip + 10);
+  const udp = ip + ipBytes;
+  frame.writeUInt16BE(networkSourcePort, udp);
+  frame.writeUInt16BE(destinationPort, udp + 2);
+  frame.writeUInt16BE(udpBytes + payload.length, udp + 4);
+  payload.copy(frame, udp + udpBytes);
+  return frame;
+}
+
+function authorizedReplyPayload(frame: Buffer): string | undefined {
+  if (frame.length < 42) return undefined;
+  if (
+    !frame.subarray(0, 6).equals(networkHarnessMac) ||
+    !frame.subarray(6, 12).equals(networkGuestMac) ||
+    frame.readUInt16BE(12) !== 0x0800
+  ) {
+    return undefined;
+  }
+  const ip = 14;
+  if (
+    frame[ip] !== 0x45 ||
+    frame[ip + 9] !== 17 ||
+    !frame.subarray(ip + 12, ip + 16).equals(networkGuestIp) ||
+    !frame.subarray(ip + 16, ip + 20).equals(networkHarnessIp) ||
+    internetChecksum(frame.subarray(ip, ip + 20)) !== 0
+  ) {
+    return undefined;
+  }
+  const total = frame.readUInt16BE(ip + 2);
+  const udp = ip + 20;
+  const udpLength = frame.readUInt16BE(udp + 4);
+  if (
+    total !== 20 + udpLength ||
+    udpLength < 8 ||
+    frame.length < udp + udpLength ||
+    frame.readUInt16BE(udp) !== 4040 ||
+    frame.readUInt16BE(udp + 2) !== networkSourcePort
+  ) {
+    return undefined;
+  }
+  return frame.subarray(udp + 8, udp + udpLength).toString("utf8");
+}
+
+async function expectNoEthernetReply(
+  socket: Socket,
+  guestBackendPort: number,
+): Promise<void> {
+  let received = false;
+  const receive = () => {
+    received = true;
+  };
+  socket.on("message", receive);
+  socket.send(
+    udpEthernetRequest(4041),
+    guestBackendPort,
+    "127.0.0.1",
+  );
+  await delay(500);
+  socket.off("message", receive);
+  if (received) {
+    throw new Error("unauthorized UDP endpoint produced an Ethernet reply");
+  }
+}
+
+async function requestEthernetReply(
+  socket: Socket,
+  guestBackendPort: number,
+): Promise<string> {
+  return await new Promise<string>((resolve, reject) => {
+    const request = udpEthernetRequest(4040);
+    const resend = setInterval(() => {
+      socket.send(request, guestBackendPort, "127.0.0.1");
+    }, 150);
+    const timeout = setTimeout(() => {
+      clearInterval(resend);
+      reject(new Error("authorized UDP request timed out"));
+    }, 8_000);
+    const receive = (message: Buffer) => {
+      const payload = authorizedReplyPayload(message);
+      if (payload === undefined) return;
+      clearInterval(resend);
+      clearTimeout(timeout);
+      socket.off("message", receive);
+      resolve(payload);
+    };
+    socket.on("message", receive);
+    socket.send(request, guestBackendPort, "127.0.0.1");
+  });
+}
+
+async function runNetworkBoot(
+  networkImage: string,
+  boot: number,
+  guestBackendPort: number,
+  harnessBackendPort: number,
+): Promise<string> {
+  const packetCapture = join(
+    root,
+    "target",
+    `rwm-x86-network-boot${boot}.pcap`,
+  );
+  rmSync(packetCapture, { force: true });
+  const hostNetwork = createSocket("udp4");
+  await new Promise<void>((resolve, reject) => {
+    hostNetwork.once("error", reject);
+    hostNetwork.bind(harnessBackendPort, "127.0.0.1", resolve);
+  });
+  const child = spawn(
+    "qemu-system-x86_64",
+    [
+      "-machine",
+      "q35",
+      "-m",
+      "128M",
+      "-drive",
+      `if=none,id=rwm,file=${networkImage},format=raw,cache=writeback`,
+      "-device",
+      "virtio-blk-pci,drive=rwm,disable-modern=on",
+      "-netdev",
+      `dgram,id=rwmnet,local.type=inet,local.host=127.0.0.1,local.port=${guestBackendPort},remote.type=inet,remote.host=127.0.0.1,remote.port=${harnessBackendPort}`,
+      "-device",
+      "virtio-net-pci,netdev=rwmnet,disable-modern=on,mac=52:54:00:12:34:56",
+      "-object",
+      `filter-dump,id=rwmcapture,netdev=rwmnet,file=${packetCapture}`,
+      "-serial",
+      "stdio",
+      "-display",
+      "none",
+      "-no-reboot",
+      "-device",
+      "isa-debug-exit,iobase=0xf4,iosize=0x04",
+    ],
+    { cwd: root, stdio: ["ignore", "pipe", "pipe"] },
+  );
+
+  return await new Promise<string>((resolve, reject) => {
+    let transcript = "";
+    let probing = false;
+    let reply = "";
+    const timeout = setTimeout(() => {
+      child.kill("SIGKILL");
+      reject(new Error(`virtio-net test timed out\n${transcript}`));
+    }, 20_000);
+    const receive = (chunk: Buffer) => {
+      transcript += chunk.toString("utf8");
+      if (!probing && transcript.includes("RWM-X86-X3 READY")) {
+        probing = true;
+        void (async () => {
+          await expectNoEthernetReply(hostNetwork, guestBackendPort);
+          reply = await requestEthernetReply(hostNetwork, guestBackendPort);
+          for (
+            let attempt = 0;
+            attempt < 100 && !transcript.includes("RWM-X86-X3 PASS");
+            attempt += 1
+          ) {
+            await delay(20);
+          }
+          if (!transcript.includes("RWM-X86-X3 PASS")) {
+            throw new Error("kernel reply arrived without the X3 success marker");
+          }
+          child.kill("SIGTERM");
+        })().catch((error: unknown) => {
+          child.kill("SIGKILL");
+          reject(error);
+        });
+      }
+    };
+    child.stdout.on("data", receive);
+    child.stderr.on("data", receive);
+    child.once("error", (error) => {
+      clearTimeout(timeout);
+      hostNetwork.close();
+      reject(error);
+    });
+    child.once("close", (status, signal) => {
+      clearTimeout(timeout);
+      hostNetwork.close();
+      if (
+        status !== 0 ||
+        signal !== null ||
+        reply !== "RWM-X3 authorized durable reply"
+      ) {
+        reject(
+          new Error(
+            `virtio-net boot exited with ${status ?? signal}; reply=${JSON.stringify(reply)}\n${transcript}`,
+          ),
+        );
+        return;
+      }
+      resolve(transcript);
+    });
+  });
+}
+
+async function runNetworkTest(): Promise<string> {
+  const networkImage = join(root, "target", "rwm-x86-network.img");
+  copyFileSync(releaseImage, networkImage);
+  installMode(networkImage, "nettest");
+  const first = await runNetworkBoot(networkImage, 1, 4050, 4051);
+  const second = await runNetworkBoot(networkImage, 2, 4052, 4053);
+  return `${first}\n${second}`;
+}
+
+function assertNetworkTranscript(networkTranscript: string): void {
+  for (const line of [
+    "[network] endpoint capability receive=true send=true at 10.0.2.15:4040",
+    "[network] recorded observation 1",
+    "[network] DispatchStarted 1 durable in WorldFS publication 1",
+    "[network] recorded observation 2",
+    "[network] DispatchStarted 2 durable in WorldFS publication 2",
+    "[network] authorized UDP response transmitted: PASS",
+    "RWM-X86-X3 PASS",
+  ]) {
+    if (!networkTranscript.includes(line)) {
+      throw new Error(`virtio-net transcript is missing "${line}"`);
+    }
+  }
+}
+
 if (!existsSync(releaseImage)) {
   throw new Error("x86 image is missing; run npm run x86:image first");
 }
@@ -369,6 +650,24 @@ if (
   firstSectors.readUInt32LE(458) !== 256_000
 ) {
   throw new Error("x86 image does not contain the declared active MBR partition");
+}
+
+if (process.env.RWM_X86_NETWORK_DEMO === "1") {
+  console.log("RWM X3 network demonstration");
+  console.log("============================");
+  console.log("[host] first send to undelegated UDP port 4041; expect silence");
+  console.log("[host] then send exact request to delegated UDP port 4040");
+  const networkTranscript = await runNetworkTest();
+  assertNetworkTranscript(networkTranscript);
+  console.log("[guest] packet became observation 1");
+  console.log("[guest] DispatchStarted became durable before virtio-net TX");
+  console.log('[host] received "RWM-X3 authorized durable reply"');
+  console.log("[reboot] recovered frontier 1, then used observation/dispatch 2");
+  console.log("[reboot] second DispatchStarted became WorldFS publication 2");
+  console.log("[negative] undelegated port produced no Ethernet reply");
+  console.log();
+  console.log("RWM-X86-X3 NETWORK DEMO PASS");
+  process.exit(0);
 }
 
 copyFileSync(releaseImage, image);
@@ -415,6 +714,9 @@ for (const line of [
   "root=2 read=true list=true write=true",
   "durable WorldFS publication 1 flushed",
   "durable publication 1",
+  "network 10.0.2.15:4040 receive=true send=true frontier=0",
+  "network endpoint attenuated to receive-only; send cannot be regained",
+  "network 10.0.2.15:4040 receive=true send=false frontier=0",
   "System halted. On hardware, power off safely.",
 ]) {
   if (!irqTranscript.includes(line)) {
@@ -438,6 +740,15 @@ if (
   !uefiIrqTranscript.includes("root=2 read=true list=true write=true") ||
   !uefiIrqTranscript.includes("durable WorldFS publication 1 flushed") ||
   !uefiIrqTranscript.includes("durable publication 1") ||
+  !uefiIrqTranscript.includes(
+    "network 10.0.2.15:4040 receive=true send=true frontier=0",
+  ) ||
+  !uefiIrqTranscript.includes(
+    "network endpoint attenuated to receive-only; send cannot be regained",
+  ) ||
+  !uefiIrqTranscript.includes(
+    "network 10.0.2.15:4040 receive=true send=false frontier=0",
+  ) ||
   !uefiIrqTranscript.includes("System halted. On hardware, power off safely.")
 ) {
   throw new Error("UEFI interactive IRQ transcript is incomplete");
@@ -494,6 +805,12 @@ if (
 }
 console.log("[virtio-blk] BIOS publish/update -> UEFI recover: PASS");
 
+const networkTranscript = await runNetworkTest();
+assertNetworkTranscript(networkTranscript);
+console.log(
+  "[virtio-net] denied port + two-boot durable UDP/frontier round-trip: PASS",
+);
+
 const noFramebuffer = invokeQemu(["-vga", "none"]);
 // The kernel's explicit failure value 0x11 maps to process status 35.
 if (
@@ -513,3 +830,4 @@ console.log();
 console.log("RWM-X86-X0 GATE PASS");
 console.log("RWM-X86-X1 GATE PASS");
 console.log("RWM-X86-X2 GATE PASS");
+console.log("RWM-X86-X3 GATE PASS");

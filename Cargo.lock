@@ -375,6 +375,7 @@ name = "world-kernel-x86"
 version = "0.1.0"
 dependencies = [
  "world-fs",
+ "world-net",
 ]
 
 [[package]]

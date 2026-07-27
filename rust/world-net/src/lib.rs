@@ -246,6 +246,16 @@ impl Broker {
         }
     }
 
+    pub fn recover(configuration: Configuration, frontier: u64) -> Result<Self, Error> {
+        let next = frontier.checked_add(1).ok_or(Error::FrontierExhausted)?;
+        Ok(Self {
+            configuration,
+            next_observation: next,
+            next_intent: next,
+            frontier,
+        })
+    }
+
     pub const fn endpoint(&self) -> EndpointCapability {
         EndpointCapability {
             endpoint: ENDPOINT_ID,
@@ -512,6 +522,16 @@ impl Broker {
         )?;
         reply.bytes[udp + UDP_HEADER_BYTES..udp + UDP_HEADER_BYTES + RESPONSE_BYTES.len()]
             .copy_from_slice(RESPONSE_BYTES);
+        let udp_length = UDP_HEADER_BYTES + RESPONSE_BYTES.len();
+        let mut udp_checksum = udp_checksum(
+            &reply.bytes[ip + 12..ip + 16],
+            &reply.bytes[ip + 16..ip + 20],
+            &reply.bytes[udp..udp + udp_length],
+        );
+        if udp_checksum == 0 {
+            udp_checksum = u16::MAX;
+        }
+        write_u16(&mut reply.bytes, udp + 6, udp_checksum)?;
         reply.set_length(ETHERNET_HEADER_BYTES + total_length)?;
         Ok(reply)
     }
@@ -731,6 +751,16 @@ mod tests {
         assert_eq!(dispatch.publication_generation(), 7);
         assert_eq!(broker.frontier(), 1);
         assert!(dispatch.frame().ends_with(RESPONSE_BYTES));
+        let ip = ETHERNET_HEADER_BYTES;
+        let udp = ip + IPV4_HEADER_BYTES;
+        assert_eq!(
+            udp_checksum(
+                &dispatch.frame()[ip + 12..ip + 16],
+                &dispatch.frame()[ip + 16..ip + 20],
+                &dispatch.frame()[udp..],
+            ),
+            0
+        );
     }
 
     #[test]
@@ -816,6 +846,33 @@ mod tests {
         assert_eq!(
             first.reserve(endpoint, second_intent, 0),
             Err(Error::StaleFrontier)
+        );
+    }
+
+    #[test]
+    fn recovered_frontier_continues_identifiers_without_reuse() {
+        let mut broker = Broker::recover(configuration(), 7).unwrap();
+        let endpoint = broker.endpoint();
+        let (observation, intent) = match broker
+            .observe(endpoint, &udp_request(DEFAULT_SERVICE_PORT, REQUEST_BYTES))
+            .unwrap()
+        {
+            Ingress::Application {
+                observation,
+                intent,
+            } => (observation, intent),
+            other => panic!("unexpected ingress: {other:?}"),
+        };
+        assert_eq!(observation.id(), 8);
+        assert_eq!(intent.id(), 8);
+        let reserved = broker.reserve(endpoint, intent, 7).unwrap();
+        let dispatch = broker
+            .publish_dispatch(reserved, |_| Ok::<u64, ()>(9))
+            .unwrap();
+        assert_eq!(dispatch.record().frontier_position(), 8);
+        assert_eq!(
+            Broker::recover(configuration(), u64::MAX).err(),
+            Some(Error::FrontierExhausted)
         );
     }
 

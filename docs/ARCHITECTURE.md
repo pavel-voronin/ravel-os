@@ -148,3 +148,23 @@ Recovery reads both heads independently and accepts a candidate only after its
 head checksum, payload SHA-256, canonical WorldFS schema, and logical root hash
 all agree. It then chooses the highest valid publication generation. FAT32 is
 still only boot media and is never used as the durability mechanism.
+
+X3 adds a separate network authority path:
+
+```text
+virtio-net RX -> validated packet observation -> UDP EffectIntent
+                                               |
+                         endpoint SEND capability + unique frontier
+                                               |
+                    WorldFS DispatchStarted publication + FLUSH
+                                               |
+                                      typed dispatch token
+                                               |
+                                          virtio-net TX
+```
+
+Only the broker can construct endpoint roots. `net readonly` intersects rights
+and cannot restore SEND. The application TX entry accepts a
+`DispatchStarted` token, while ARP and ICMP use a separate bounded protocol
+control path. Recovered dispatch records advance the next broker frontier so a
+reboot cannot silently reuse the previous position.

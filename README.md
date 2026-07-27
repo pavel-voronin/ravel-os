@@ -28,17 +28,20 @@ it does not pretend to be the hardware kernel.
 ## Active x86_64 operating-system track
 
 Development after release 0.1.0 adds a conventional, flashable PC boot surface
-without changing the world-machine semantics. The current X2 milestone
+without changing the world-machine semantics. The current X3 milestone
 produces one 128 MiB raw image that boots through both legacy BIOS and UEFI,
 enters a freestanding x86_64 Rust kernel, obtains a linear framebuffer, and
-opens an interrupt-driven keyboard shell over durable copy-on-write WorldFS.
+opens an interrupt-driven keyboard shell over durable copy-on-write WorldFS
+and a capability-mediated virtio network service.
 
 ```text
 npm run gate:x0:x86       # build image; prove BIOS and UEFI boots in QEMU
 npm run gate:x1:x86       # prove IRQ keyboard, shell, and WorldFS semantics
 npm run gate:x2:x86       # prove virtio publication and three-boot recovery
+npm run gate:x3:x86       # prove denied and durable authorized network paths
 npm run demo:x86          # open the graphical BIOS demonstration
 npm run demo:x86 -- uefi  # open the graphical UEFI demonstration
+npm run demo:x86:network  # explain a real host↔kernel Ethernet/UDP exchange
 ```
 
 The flashable artifact is `dist/x86_64/rwm-x86_64.img`. See
@@ -89,6 +92,7 @@ npm run demo:web             # source-tree browser laboratory
 npm run demo:kernel          # diskless kernel contract
 npm run demo:persistence     # three QEMU processes with one disk
 npm run demo:x86             # flashable x86_64 graphical nucleus
+npm run demo:x86:network     # isolated capability-network demonstration
 ```
 
 ## Verification
@@ -118,7 +122,8 @@ formal proofs.
 
 The 0.1 runtime remains intentionally fixed-capacity and narrow: one RISC-V
 QEMU machine, one hart, cooperative tasks, a scalar kernel world projection,
-56 durable generations, and a simulated adapter. X2 adds an x86 image,
+56 durable generations, and a simulated adapter. X3 adds an x86 image,
 framebuffer, PS/2 keyboard, capability shell, legacy virtio-blk driver, and
-reboot-durable WorldFS on QEMU. It does not yet include network, SMP, broad PC
-storage support, a real payment service, or an exactly-once claim.
+reboot-durable WorldFS plus a bounded virtio-net Ethernet/IPv4 service on QEMU.
+It does not include SMP, TCP, DNS, DHCP, Wi-Fi, broad PC device support, a real
+payment service, or an exactly-once claim.

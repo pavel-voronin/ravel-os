@@ -172,6 +172,29 @@ retroactively relabel any independent FAIL or weaken the release invariants.
 - The result is limited to the QEMU virtio profile; physical USB/SATA/NVMe
   persistence is not claimed.
 
+### X3 capability-mediated network on QEMU
+
+- The portable stack accepts only the declared Ethernet II, ARP, unfragmented
+  IPv4, ICMP echo, and exact UDP service profile.
+- Malformed checksums, lengths, destinations, ports, payloads, and protocols
+  fail closed.
+- Endpoint capabilities are privately created and can only lose rights.
+- Packet input becomes an observation and typed output intent rather than an
+  ambient actor input or socket.
+- An application response can reach virtio-net TX only after endpoint SEND
+  authorization, unique frontier reservation, and durable WorldFS publication
+  of `DispatchStarted`.
+- The automated gate sends a raw Ethernet request from a host harness through
+  virtio-net RX and validates the exact Ethernet/IP/UDP reply after virtio-net
+  TX.
+- A second QEMU process recovers frontier 1 from the same image and uses
+  observation, intent, frontier, and WorldFS publication 2 without reuse.
+- A neighboring, undelegated UDP port produces no Ethernet reply.
+- BIOS and UEFI keyboard gates exercise `net`, `net readonly`, and the visible
+  non-amplifying SEND denial.
+- The QEMU profile does not imply physical Ethernet, Wi-Fi, TCP, DNS, DHCP, or
+  general Internet support.
+
 ### Extension completion
 
 - An interrupt-driven keyboard and framebuffer console support an interactive

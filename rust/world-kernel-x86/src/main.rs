@@ -14,6 +14,7 @@ mod kernel {
     mod limine;
     mod shell;
     mod virtio_block;
+    mod virtio_net;
 
     use self::{
         console::FramebufferConsole,
@@ -24,6 +25,7 @@ mod kernel {
         },
         shell::{Action, Shell},
         virtio_block::{Region, VirtioBlock},
+        virtio_net::VirtioNet,
     };
     use core::{
         arch::asm,
@@ -34,6 +36,10 @@ mod kernel {
     use world_fs::{
         WorldFs,
         durable::{REQUIRED_SECTORS, execute_publication, plan_publication, recover},
+    };
+    use world_net::{
+        Broker, Configuration, DEFAULT_SERVICE_PORT, EndpointCapability, Ingress,
+        Rights as NetworkRights,
     };
 
     #[used]
@@ -72,6 +78,12 @@ mod kernel {
     const QEMU_DEBUG_EXIT: u16 = 0xf4;
     const INPUT_BYTES: usize = 128;
     const WORLDFS_START_SECTOR: u64 = 258_048;
+
+    struct NetworkService {
+        device: VirtioNet,
+        broker: Broker,
+        endpoint: EndpointCapability,
+    }
 
     struct Serial;
 
@@ -207,6 +219,9 @@ mod kernel {
         {
             run_persistence_mode(mode, executable.physical_base, executable.virtual_base);
         }
+        if mode.contains("nettest") {
+            run_network_mode(executable.physical_base, executable.virtual_base);
+        }
         let mut shell = Shell::new();
         if mode.split_ascii_whitespace().any(|word| word == "selftest") {
             run_self_test(&mut shell);
@@ -254,23 +269,32 @@ mod kernel {
                                 shell
                             }
                         };
-                        shell.banner(&mut KernelOutput);
-                        shell.prompt(&mut KernelOutput);
-                        interactive_shell(shell, Some(&mut region))
+                        launch_interactive(
+                            shell,
+                            Some(&mut region),
+                            executable.physical_base,
+                            executable.virtual_base,
+                        )
                     }
                     Err(_) => {
                         kprintln!("[worldfs] reserved storage region unavailable");
-                        shell.banner(&mut KernelOutput);
-                        shell.prompt(&mut KernelOutput);
-                        interactive_shell(shell, None)
+                        launch_interactive(
+                            shell,
+                            None,
+                            executable.physical_base,
+                            executable.virtual_base,
+                        )
                     }
                 }
             }
             Err(_) => {
                 kprintln!("[block] no supported virtio device; WorldFS is memory-resident");
-                shell.banner(&mut KernelOutput);
-                shell.prompt(&mut KernelOutput);
-                interactive_shell(shell, None)
+                launch_interactive(
+                    shell,
+                    None,
+                    executable.physical_base,
+                    executable.virtual_base,
+                )
             }
         }
     }
@@ -349,6 +373,117 @@ mod kernel {
         shutdown(0x10)
     }
 
+    fn run_network_mode(executable_physical: u64, executable_virtual: u64) -> ! {
+        let mut block = VirtioBlock::initialize(executable_physical, executable_virtual)
+            .unwrap_or_else(|_| fail_x3("legacy virtio-blk initialization failed"));
+        let mut region = Region::new(&mut block, WORLDFS_START_SECTOR, REQUIRED_SECTORS)
+            .unwrap_or_else(|_| fail_x3("durable dispatch region unavailable"));
+        let mut shell = match recover(&mut region) {
+            Ok(Some(recovered)) => Shell::from_recovered(
+                recovered.filesystem,
+                recovered.capability,
+                recovered.publication_generation,
+            ),
+            Ok(None) => Shell::new(),
+            Err(_) => fail_x3("WorldFS recovery failed"),
+        };
+        let mut device = VirtioNet::initialize(executable_physical, executable_virtual)
+            .unwrap_or_else(|_| fail_x3("legacy virtio-net initialization failed"));
+        let configuration = Configuration {
+            mac: device.mac(),
+            ipv4: [10, 0, 2, 15],
+            service_port: DEFAULT_SERVICE_PORT,
+        };
+        let mut broker = Broker::recover(configuration, shell.network_frontier())
+            .unwrap_or_else(|_| fail_x3("network frontier is exhausted"));
+        let endpoint = broker.endpoint();
+        kprintln!(
+            "[network] virtio-net {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}",
+            configuration.mac[0],
+            configuration.mac[1],
+            configuration.mac[2],
+            configuration.mac[3],
+            configuration.mac[4],
+            configuration.mac[5]
+        );
+        kprintln!(
+            "[network] endpoint capability receive={} send={} at 10.0.2.15:{}",
+            endpoint.rights().contains(world_net::Rights::RECEIVE),
+            endpoint.rights().contains(world_net::Rights::SEND),
+            configuration.service_port
+        );
+        kprintln!("RWM-X86-X3 READY");
+
+        loop {
+            let frame = match device.receive() {
+                Ok(Some(frame)) => frame,
+                Ok(None) => {
+                    core::hint::spin_loop();
+                    continue;
+                }
+                Err(_) => fail_x3("virtio-net receive failed"),
+            };
+            match broker
+                .observe(endpoint, frame.as_bytes())
+                .unwrap_or(Ingress::Dropped(world_net::Error::MalformedFrame))
+            {
+                Ingress::Control(reply) => {
+                    device
+                        .transmit_control(&reply)
+                        .unwrap_or_else(|_| fail_x3("control-plane transmission failed"));
+                }
+                Ingress::Dropped(_) => {}
+                Ingress::Application {
+                    observation,
+                    intent,
+                } => {
+                    kprintln!(
+                        "[network] recorded observation {} from {}.{}.{}.{}:{}",
+                        observation.id(),
+                        observation.source_ipv4()[0],
+                        observation.source_ipv4()[1],
+                        observation.source_ipv4()[2],
+                        observation.source_ipv4()[3],
+                        observation.source_port()
+                    );
+                    let expected_frontier = broker.frontier();
+                    let reserved = broker
+                        .reserve(endpoint, intent, expected_frontier)
+                        .unwrap_or_else(|_| fail_x3("endpoint capability denied reservation"));
+                    let dispatch = broker
+                        .publish_dispatch(reserved, |record| {
+                            if !shell.record_network_dispatch(record) {
+                                return Err(());
+                            }
+                            let publication = plan_publication(
+                                shell.filesystem(),
+                                shell.current(),
+                                shell.publication_generation(),
+                            )
+                            .map_err(|_| ())?;
+                            execute_publication(&publication, &mut region).map_err(|_| ())?;
+                            shell.mark_published(publication.generation());
+                            Ok(publication.generation())
+                        })
+                        .unwrap_or_else(|_| fail_x3("DispatchStarted publication failed"));
+                    kprintln!(
+                        "[network] DispatchStarted {} durable in WorldFS publication {}",
+                        dispatch.record().intent_id(),
+                        dispatch.publication_generation()
+                    );
+                    device
+                        .transmit_application(&dispatch)
+                        .unwrap_or_else(|_| fail_x3("authorized UDP transmission failed"));
+                    kprintln!("[network] authorized UDP response transmitted: PASS");
+                    kprintln!("RWM-X86-X3 PASS");
+                    loop {
+                        core::hint::spin_loop();
+                    }
+                }
+            }
+        }
+    }
+
     fn run_self_test(shell: &mut Shell) -> ! {
         let mut decoder = Decoder::new();
         let decoder_pass = decoder.feed(0x2a).is_none()
@@ -371,7 +506,54 @@ mod kernel {
         shutdown(0x10)
     }
 
-    fn interactive_shell(mut shell: Shell, mut storage: Option<&mut Region<'_>>) -> ! {
+    fn launch_interactive(
+        shell: Shell,
+        storage: Option<&mut Region<'_>>,
+        executable_physical: u64,
+        executable_virtual: u64,
+    ) -> ! {
+        let network = match VirtioNet::initialize(executable_physical, executable_virtual) {
+            Ok(device) => {
+                let configuration = Configuration {
+                    mac: device.mac(),
+                    ipv4: [10, 0, 2, 15],
+                    service_port: DEFAULT_SERVICE_PORT,
+                };
+                match Broker::recover(configuration, shell.network_frontier()) {
+                    Ok(broker) => {
+                        let endpoint = broker.endpoint();
+                        kprintln!(
+                            "[network] virtio-net online at 10.0.2.15:{}; frontier {}",
+                            configuration.service_port,
+                            broker.frontier()
+                        );
+                        Some(NetworkService {
+                            device,
+                            broker,
+                            endpoint,
+                        })
+                    }
+                    Err(_) => {
+                        kprintln!("[network] durable frontier exhausted; service disabled");
+                        None
+                    }
+                }
+            }
+            Err(_) => {
+                kprintln!("[network] no supported virtio-net device");
+                None
+            }
+        };
+        shell.banner(&mut KernelOutput);
+        shell.prompt(&mut KernelOutput);
+        interactive_shell(shell, storage, network)
+    }
+
+    fn interactive_shell(
+        mut shell: Shell,
+        mut storage: Option<&mut Region<'_>>,
+        mut network: Option<NetworkService>,
+    ) -> ! {
         let mut decoder = Decoder::new();
         let mut input = [0_u8; INPUT_BYTES];
         let mut length = 0_usize;
@@ -434,6 +616,33 @@ mod kernel {
                                     );
                                 }
                             },
+                            Action::NetworkStatus => match network.as_ref() {
+                                Some(service) => {
+                                    let rights = service.endpoint.rights();
+                                    kprintln!(
+                                        "network 10.0.2.15:{} receive={} send={} frontier={}",
+                                        DEFAULT_SERVICE_PORT,
+                                        rights.contains(NetworkRights::RECEIVE),
+                                        rights.contains(NetworkRights::SEND),
+                                        service.broker.frontier()
+                                    );
+                                }
+                                None => {
+                                    kprintln!("no supported network device capability");
+                                }
+                            },
+                            Action::NetworkReadonly => match network.as_mut() {
+                                Some(service) => {
+                                    service.endpoint =
+                                        service.endpoint.attenuate(NetworkRights::RECEIVE);
+                                    kprintln!(
+                                        "network endpoint attenuated to receive-only; send cannot be regained"
+                                    );
+                                }
+                                None => {
+                                    kprintln!("no supported network device capability");
+                                }
+                            },
                             Action::Shutdown => {
                                 kprintln!("System halted. On hardware, power off safely.");
                                 shutdown(0x10);
@@ -445,7 +654,98 @@ mod kernel {
                     }
                 }
             }
-            interrupts::wait();
+            if let Some(service) = network.as_mut() {
+                poll_network(service, &mut shell, storage.as_deref_mut());
+                core::hint::spin_loop();
+            } else {
+                interrupts::wait();
+            }
+        }
+    }
+
+    fn poll_network(
+        service: &mut NetworkService,
+        shell: &mut Shell,
+        storage: Option<&mut Region<'_>>,
+    ) {
+        let frame = match service.device.receive() {
+            Ok(Some(frame)) => frame,
+            Ok(None) => return,
+            Err(_) => {
+                kprintln!("[network] receive error; packet ignored");
+                return;
+            }
+        };
+        let ingress = match service.broker.observe(service.endpoint, frame.as_bytes()) {
+            Ok(ingress) => ingress,
+            Err(_) => {
+                kprintln!("[network] endpoint receive capability denied input");
+                return;
+            }
+        };
+        match ingress {
+            Ingress::Control(reply) => {
+                if service.device.transmit_control(&reply).is_err() {
+                    kprintln!("[network] control-plane transmit failed");
+                }
+            }
+            Ingress::Dropped(_) => {}
+            Ingress::Application {
+                observation,
+                intent,
+            } => {
+                kprintln!(
+                    "[network] observation {} requests the delegated UDP endpoint",
+                    observation.id()
+                );
+                let Some(region) = storage else {
+                    kprintln!(
+                        "[network] reply denied: durable DispatchStarted storage unavailable"
+                    );
+                    return;
+                };
+                let expected_frontier = service.broker.frontier();
+                let reserved =
+                    match service
+                        .broker
+                        .reserve(service.endpoint, intent, expected_frontier)
+                    {
+                        Ok(reserved) => reserved,
+                        Err(_) => {
+                            kprintln!("[network] reply denied by endpoint send capability");
+                            return;
+                        }
+                    };
+                let dispatch = match service.broker.publish_dispatch(reserved, |record| {
+                    if !shell.record_network_dispatch(record) {
+                        return Err(());
+                    }
+                    let publication = plan_publication(
+                        shell.filesystem(),
+                        shell.current(),
+                        shell.publication_generation(),
+                    )
+                    .map_err(|_| ())?;
+                    execute_publication(&publication, region).map_err(|_| ())?;
+                    shell.mark_published(publication.generation());
+                    Ok(publication.generation())
+                }) {
+                    Ok(dispatch) => dispatch,
+                    Err(_) => {
+                        kprintln!("[network] reply denied: DispatchStarted did not become durable");
+                        return;
+                    }
+                };
+                if service.device.transmit_application(&dispatch).is_err() {
+                    kprintln!("[network] authorized reply transmission failed");
+                    return;
+                }
+                kprintln!(
+                    "[network] durable authorized reply {} transmitted at frontier {}",
+                    dispatch.record().intent_id(),
+                    dispatch.record().frontier_position()
+                );
+            }
         }
     }
 
@@ -458,6 +758,12 @@ mod kernel {
     fn fail_x2(message: &str) -> ! {
         kprintln!("[x86 storage] FAIL: {message}");
         kprintln!("RWM-X86-X2 FAIL");
+        shutdown(0x11)
+    }
+
+    fn fail_x3(message: &str) -> ! {
+        kprintln!("[x86 network] FAIL: {message}");
+        kprintln!("RWM-X86-X3 FAIL");
         shutdown(0x11)
     }
 

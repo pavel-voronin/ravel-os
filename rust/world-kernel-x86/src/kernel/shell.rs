@@ -1,6 +1,7 @@
 use core::{fmt::Write, str};
 
 use world_fs::{Capability, Error, Rights, WorldFs};
+use world_net::DispatchRecord;
 
 const MAX_SNAPSHOTS: usize = 12;
 
@@ -9,6 +10,8 @@ pub enum Action {
     Continue,
     Clear,
     Sync,
+    NetworkStatus,
+    NetworkReadonly,
     Shutdown,
 }
 
@@ -77,6 +80,45 @@ impl Shell {
         self.publication_generation = generation;
     }
 
+    pub fn record_network_dispatch(&mut self, record: DispatchRecord) -> bool {
+        let mut bytes = ByteBuffer::new();
+        if write!(
+            bytes,
+            "DispatchStarted observation={} intent={} endpoint={} frontier={}",
+            record.observation_id(),
+            record.intent_id(),
+            record.endpoint(),
+            record.frontier_position()
+        )
+        .is_err()
+        {
+            return false;
+        }
+        match self
+            .filesystem
+            .write(self.current, b"/network/dispatch-started", bytes.as_bytes())
+        {
+            Ok(next) => {
+                self.current = next;
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    pub fn network_frontier(&self) -> u64 {
+        let Ok(record) = self
+            .filesystem
+            .read(self.current, b"/network/dispatch-started")
+        else {
+            return 0;
+        };
+        let Some(index) = find_bytes(record, b" frontier=") else {
+            return 0;
+        };
+        parse_u64(&record[index + b" frontier=".len()..]).unwrap_or(0)
+    }
+
     pub fn banner(&self, output: &mut impl Write) {
         let _ = writeln!(output);
         let _ = writeln!(output, "RWM capability shell");
@@ -105,7 +147,7 @@ impl Shell {
             b"about" => {
                 let _ = writeln!(
                     output,
-                    "A freestanding kernel: framebuffer, IRQ keyboard, shell, immutable WorldFS."
+                    "A freestanding kernel: graphics, IRQ input, durable WorldFS, brokered network."
                 );
             }
             b"ls" => self.list(output),
@@ -142,6 +184,13 @@ impl Shell {
                 );
             }
             b"sync" => return Action::Sync,
+            b"net" => match trim(arguments) {
+                b"" | b"status" => return Action::NetworkStatus,
+                b"readonly" => return Action::NetworkReadonly,
+                _ => {
+                    let _ = writeln!(output, "usage: net [status|readonly]");
+                }
+            },
             b"clear" => return Action::Clear,
             b"shutdown" => return Action::Shutdown,
             _ => {
@@ -200,6 +249,10 @@ impl Shell {
             "cap/readonly     show or irreversibly attenuate rights"
         );
         let _ = writeln!(output, "status/sync      show or publish the durable root");
+        let _ = writeln!(
+            output,
+            "net [status|readonly] inspect or attenuate endpoint"
+        );
         let _ = writeln!(output, "clear/shutdown   clear console or halt QEMU");
     }
 
@@ -317,10 +370,65 @@ fn parse_usize(bytes: &[u8]) -> Option<usize> {
     Some(value)
 }
 
+fn parse_u64(bytes: &[u8]) -> Option<u64> {
+    if bytes.is_empty() {
+        return None;
+    }
+    let mut value = 0_u64;
+    for byte in bytes {
+        if !byte.is_ascii_digit() {
+            return None;
+        }
+        value = value
+            .checked_mul(10)?
+            .checked_add(u64::from(*byte - b'0'))?;
+    }
+    Some(value)
+}
+
+fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    if needle.is_empty() || needle.len() > haystack.len() {
+        return None;
+    }
+    (0..=haystack.len() - needle.len())
+        .find(|start| &haystack[*start..*start + needle.len()] == needle)
+}
+
 fn print_error(output: &mut impl Write, error: Error) {
     let _ = writeln!(output, "WorldFS error: {error:?}");
 }
 
 fn pass(condition: bool) -> &'static str {
     if condition { "PASS" } else { "FAIL" }
+}
+
+struct ByteBuffer {
+    bytes: [u8; 128],
+    length: usize,
+}
+
+impl ByteBuffer {
+    const fn new() -> Self {
+        Self {
+            bytes: [0; 128],
+            length: 0,
+        }
+    }
+
+    fn as_bytes(&self) -> &[u8] {
+        &self.bytes[..self.length]
+    }
+}
+
+impl Write for ByteBuffer {
+    fn write_str(&mut self, text: &str) -> core::fmt::Result {
+        let end = self
+            .length
+            .checked_add(text.len())
+            .filter(|end| *end <= self.bytes.len())
+            .ok_or(core::fmt::Error)?;
+        self.bytes[self.length..end].copy_from_slice(text.as_bytes());
+        self.length = end;
+        Ok(())
+    }
 }

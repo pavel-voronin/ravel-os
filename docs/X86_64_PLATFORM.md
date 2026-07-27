@@ -126,9 +126,30 @@ until X4 supplies the declared machine's storage path.
 ### X3 — Network service
 
 Value: demonstrate explicit network authority without giving actors sockets.
-Start with QEMU virtio-net and a bounded Ethernet/ARP/IPv4/ICMP/UDP/TCP stack.
-A broker service owns the device capability; actors can only emit typed
-intents authorized by delegated endpoint capabilities.
+Start with QEMU virtio-net and a bounded Ethernet/ARP/IPv4/ICMP/UDP profile;
+TCP can be added after the authority and commitment path is demonstrated. A
+broker service owns the device capability; actors can only emit typed intents
+authorized by delegated endpoint capabilities.
+
+Current result: `world-net` is a fixed-capacity `no_std` broker for Ethernet
+II, ARP, unfragmented IPv4, ICMP echo, and one exact UDP service. The x86
+kernel drives transitional virtio-net RX/TX queues. An accepted application
+packet becomes an observation and typed intent, reserves a unique frontier,
+and writes `DispatchStarted` into a flushed WorldFS generation before the
+driver receives its application-dispatch token.
+
+The gate connects the VM and host harness through an isolated QEMU datagram
+backend carrying raw Ethernet frames. Port 4041 produces no response. Port
+4040 accepts only `hello-rwm`, and success requires the host to validate the
+exact `RWM-X3 authorized durable reply` frame. A second QEMU process uses the
+same image, recovers frontier 1, and must continue with observation, intent,
+frontier, and publication 2. Interactive BIOS and UEFI gates also type
+`net readonly` and require SEND to remain absent.
+
+This first bounded stack does not include TCP, DHCP, DNS, Internet access,
+physical NICs, or Wi-Fi. ARP and ICMP replies are bounded protocol control
+traffic; application UDP output is the path that crosses the durable broker
+boundary.
 
 ### X4 — Declared physical-laptop profile
 

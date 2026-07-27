@@ -286,6 +286,16 @@ combines bounded crash-prefix refinement with three separate QEMU processes
 sharing one disk, ending with UEFI recovery of the generation written under
 BIOS. Physical USB/SATA/NVMe persistence remains explicitly outside X2.
 
+Current X3 result: a fixed-capacity `no_std` network broker validates
+Ethernet/ARP/IPv4/ICMP/UDP, creates observations and typed intents, authorizes
+one delegated endpoint, persists `DispatchStarted`, and only then exposes an
+application frame to the transitional virtio-net driver. A local datagram
+backend sends raw Ethernet through two successive QEMU processes sharing one
+image, validates both replies, and requires frontier 1 then frontier 2; the
+neighboring port remains silent. BIOS and UEFI keyboard paths also prove that
+`net readonly` removes SEND without a way to regain it. TCP, DHCP, DNS,
+physical NICs, Wi-Fi, and general Internet access are not X3 claims.
+
 ## Delivery discipline
 
 Each milestone follows the same order:

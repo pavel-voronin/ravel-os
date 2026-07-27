@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 world-fs.workspace = true
+world-net.workspace = true
 
 [[bin]]
 name = "world-kernel-x86"

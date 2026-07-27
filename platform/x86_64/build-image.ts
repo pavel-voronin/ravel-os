@@ -172,13 +172,15 @@ const sourceDirty =
 const imageDigest = sha256(image);
 const manifest = {
   schemaVersion: 1,
-  milestone: "X2",
+  milestone: "X3",
   sourceCommit,
   sourceDirty,
   target: "x86_64-unknown-none",
   boot: ["BIOS/MBR", "UEFI removable media"],
   filesystem:
     "FAT32 boot volume plus reserved raw durable WorldFS region",
+  network:
+    "capability-mediated Ethernet/ARP/IPv4/ICMP/UDP over transitional virtio-net",
   worldFsRegion: {
     firstSector: worldFsStartSector,
     sectors: worldFsRegionSectors,
