@@ -1,0 +1,78 @@
+# Logical transitions
+
+`apply(SystemState, Command)` is a pure, atomic semantic operation. It returns
+either a new state plus records, or a rejection that leaves the input state
+unchanged.
+
+## Public commands
+
+```text
+create_world
+create_actor
+
+append_observation
+deliver_observation
+
+step_actor
+fork_world
+
+claim_effect
+mark_dispatch_started
+record_effect_outcome
+
+declare_external_evidence
+```
+
+Storage writes, flushes, crashes, and recovery are deliberately absent. They
+belong to the refinement model described in `STORAGE_MODEL.md`.
+
+## `step_actor`
+
+The sequencer selects the first envelope of a runnable actor. The evaluator
+receives a complete deterministic `TurnContext`.
+
+On success, one commit:
+
+1. consumes the envelope;
+2. installs a new actor state version;
+3. appends outgoing messages;
+4. applies validated capability operations;
+5. appends effect intents;
+6. records provenance;
+7. advances logical time.
+
+On deterministic fault, one commit:
+
+1. consumes the envelope into dead letters;
+2. installs no partial state or effects;
+3. marks the actor faulted;
+4. records the fault and turn;
+5. optionally emits a supervisor message;
+6. advances logical time.
+
+A retry, when introduced, is a new envelope referring to the failed envelope
+and fault turn.
+
+## `claim_effect`
+
+Preconditions:
+
+- the intent is pending in the selected world;
+- the world's cursor equals `expectedFrontier`;
+- the external domain's current frontier equals `expectedFrontier`.
+
+One logical transition creates the claim, reserves position
+`expectedFrontier + 1`, advances both cursors, changes the intent to
+`Reserved`, and records history.
+
+## External dispatch
+
+```text
+Pending -> Reserved                 claim_effect
+Reserved -> DispatchStarted        mark_dispatch_started
+DispatchStarted -> outcome         record_effect_outcome
+Reserved -> CanceledBeforeDispatch future administrative transition
+```
+
+The real adapter may only be invoked after `DispatchStarted` is durably
+published. Frontier positions are never reused, regardless of outcome.

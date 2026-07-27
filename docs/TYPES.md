@@ -1,0 +1,85 @@
+# Durable types
+
+The v0 model separates semantic identity from world-specific history identity.
+All identifiers are deterministic strings; host UUIDs, clocks, and entropy are
+not inputs.
+
+## System
+
+```text
+SystemState
+  worlds              WorldId -> World
+  externalDomains     DomainId -> ExternalDomain
+  observations        ObservationId -> ExternalObservation
+  claims              ClaimId -> ClaimRecord
+  evidence             ordered ExternalEvidence[]
+  historyRecords       HistoryId -> HistoryRecord
+```
+
+`ExternalDomain.currentFrontier` is global to an effect domain.
+`World.externalCursor` is the latest frontier incorporated by that world.
+Several worlds may have the same cursor, but only one can claim the next
+position using compare-and-swap.
+
+## World-local state
+
+```text
+World
+  id, parentWorld?, forkedAt?
+  externalDomain, externalCursor
+  logicalTime
+  actors, capabilities, intents
+  history[], historyHead
+```
+
+Actor state, envelopes, world capabilities, and effect intents use semantic
+identifiers. A fork preserves semantic identity while rebinding world-local
+capabilities to the child authority domain.
+
+History identifiers include the world history and therefore distinguish two
+otherwise equivalent branches.
+
+## Actor turn
+
+```text
+TurnContext
+  actorCodeHash, runtimeAbiVersion
+  durableState, inputEnvelope
+  capabilityView
+  logicalTime, prngSeed, fuel
+  configuration
+
+TurnResult
+  Committed(TurnDelta)
+  Fault(OutOfFuel | DeterministicFault | InvalidCapabilityOperation)
+```
+
+A fault is a result of deterministic evaluation inside `step_actor`. It is not
+a public command.
+
+## External effects
+
+```text
+EffectIntent
+  Pending
+  Reserved
+  DispatchStarted
+  Succeeded | KnownFailure | Ambiguous | CanceledBeforeDispatch
+```
+
+An `ExternalObservation` records evidence outside a world. An
+`InputEnvelope` records delivery of that observation into one particular
+world. The same observation may be delivered to different worlds.
+
+The external evidence log records what the system observed or attempted. It
+is not asserted to be the complete state of reality.
+
+## Hashes
+
+- `ExecutionStateHash` covers observable world computation, excluding world
+  identity, history, and the external cursor.
+- `HistoryHash` covers the world's provenance records.
+- `WorldHeadHash` covers both hashes plus identity, fork metadata, and cursor.
+
+Runtime capability tokens and kernel CSpace slots are never hashed. Their
+logical target, rights, and lineage are.
