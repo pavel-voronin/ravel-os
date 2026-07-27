@@ -171,6 +171,23 @@ function stringArray(value: unknown, path: string): readonly string[] {
   );
 }
 
+function distinctStringArray(
+  value: unknown,
+  path: string,
+): readonly string[] {
+  const items = stringArray(value, path);
+  const seen = new Set<string>();
+  ownArrayForEach(items, (item, index) => {
+    schema(
+      !seen.has(item),
+      `${path}[${index}]`,
+      `duplicate identifier ${item}`,
+    );
+    seen.add(item);
+  });
+  return items;
+}
+
 function oneOf<T extends string>(
   value: unknown,
   allowed: readonly T[],
@@ -238,8 +255,16 @@ function assertFaultReason(value: unknown, path: string): void {
 function assertActorState(value: unknown, path: string): void {
   const object = objectValue(value, path);
   exactKeys(object, ["id", "content", "previous", "createdBy"], path);
-  stringValue(member(object, "id", path), `${path}.id`);
-  nullableString(member(object, "previous", path), `${path}.previous`);
+  const id = stringValue(member(object, "id", path), `${path}.id`);
+  const previous = nullableString(
+    member(object, "previous", path),
+    `${path}.previous`,
+  );
+  schema(
+    previous !== id,
+    `${path}.previous`,
+    "state version cannot reference itself",
+  );
   stringValue(member(object, "createdBy", path), `${path}.createdBy`);
 }
 
@@ -274,12 +299,15 @@ function assertActor(value: unknown, path: string, key: string): void {
   assertActorDefinition(member(object, "definition", path), `${path}.definition`);
   oneOf(member(object, "status", path), ["Runnable", "Faulted"], `${path}.status`);
   assertActorState(member(object, "state", path), `${path}.state`);
-  stringArray(member(object, "inbox", path), `${path}.inbox`);
+  distinctStringArray(member(object, "inbox", path), `${path}.inbox`);
   ownArrayForEach(
     arrayValue(member(object, "deadLetters", path), `${path}.deadLetters`),
     (entry, index) => assertDeadLetter(entry, `${path}.deadLetters[${index}]`),
   );
-  stringArray(member(object, "capabilityIds", path), `${path}.capabilityIds`);
+  distinctStringArray(
+    member(object, "capabilityIds", path),
+    `${path}.capabilityIds`,
+  );
 }
 
 function assertEnvelopeOrigin(value: unknown, path: string): void {
@@ -358,7 +386,7 @@ function assertCapability(value: unknown, path: string, key: string): void {
   stringValue(member(object, "holderActorId", path), `${path}.holderActorId`);
   assertCapabilityTarget(member(object, "target", path), `${path}.target`);
   ownArrayForEach(
-    stringArray(member(object, "rights", path), `${path}.rights`),
+    distinctStringArray(member(object, "rights", path), `${path}.rights`),
     (right, index) =>
       oneOf(right, ["SubmitIntent", "Send"], `${path}.rights[${index}]`),
   );
@@ -472,7 +500,7 @@ function assertWorld(value: unknown, path: string, key: string): void {
     assertCapability,
   );
   recordValues(member(object, "intents", path), `${path}.intents`, assertIntent);
-  stringArray(member(object, "history", path), `${path}.history`);
+  distinctStringArray(member(object, "history", path), `${path}.history`);
   stringValue(member(object, "historyHead", path), `${path}.historyHead`);
 }
 
@@ -680,7 +708,7 @@ export function assertCommandShape(value: unknown): asserts value is Command {
         member(object, "effectDomainId", "$command"),
         "$command.effectDomainId",
       );
-      stringArray(
+      distinctStringArray(
         member(object, "sendTargets", "$command"),
         "$command.sendTargets",
       );

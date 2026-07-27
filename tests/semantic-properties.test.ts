@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { apply } from "../model/apply.ts";
 import {
+  canonicalize,
   executionStateHash,
   historyHash,
   worldHeadHash,
@@ -11,6 +12,7 @@ import {
   applied,
   basicWorld,
   claimedBranchA,
+  counterDefinition,
   dispatchStartedBranchA,
   forkedWorldsWithPendingIntent,
   intentIdIn,
@@ -277,4 +279,25 @@ test("one claim cannot have contradictory terminal outcomes", () => {
     () => assertSystemInvariants(state),
     /multiple outcome evidence records/,
   );
+});
+
+test("create_actor rejects duplicate send-target identifiers", () => {
+  const state = basicWorld();
+  const stateHash = canonicalize(state);
+  assert.deepEqual(
+    apply(state, {
+      kind: "create_actor",
+      worldId: "W",
+      actorId: "duplicate-targets",
+      definition: counterDefinition,
+      initialState: { counter: 0 },
+      effectDomainId: null,
+      sendTargets: ["counter", "counter"],
+    }),
+    {
+      kind: "Rejected",
+      reason: "InvalidCommand",
+    },
+  );
+  assert.equal(canonicalize(state), stateHash);
 });

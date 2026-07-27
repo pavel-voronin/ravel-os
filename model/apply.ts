@@ -9,7 +9,10 @@ import {
   snapshotCanonicalJson,
 } from "./canonical-hash.ts";
 import type { Command } from "./commands.ts";
-import { assertSystemInvariants } from "./invariants.ts";
+import {
+  assertSystemInvariants,
+  InvariantViolation,
+} from "./invariants.ts";
 import {
   appendOwnArrayValue,
   concatOwnArrays,
@@ -137,6 +140,15 @@ export function apply(
     assertCommandShape(command);
   } catch (error) {
     if (error instanceof SchemaViolation) return reject("InvalidCommand");
+    throw error;
+  }
+
+  try {
+    assertSystemInvariants(input);
+  } catch (error) {
+    if (error instanceof InvariantViolation) {
+      return reject("InvalidSystemState");
+    }
     throw error;
   }
 

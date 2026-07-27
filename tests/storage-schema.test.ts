@@ -11,6 +11,7 @@ import {
   buildTransitionPlan,
   initializeStorage,
 } from "../durability/transition-plan.ts";
+import { apply } from "../model/apply.ts";
 import { canonicalize, hashValue } from "../model/canonical-hash.ts";
 import {
   assertSystemInvariants,
@@ -175,4 +176,106 @@ test("publication rejects generation exhaustion before creating storage steps", 
       }),
     /Cannot buffer invalid SystemHead/,
   );
+});
+
+test("duplicate reference arrays and self-referential state lineage are invalid roots", () => {
+  let deliveredBefore = basicWorld();
+  deliveredBefore = applied(deliveredBefore, {
+    kind: "append_observation",
+    observationId: "duplicate-inbox",
+    source: "storage-schema",
+    payload: { kind: "increment", amount: 1 },
+  }).state;
+  deliveredBefore = applied(deliveredBefore, {
+    kind: "deliver_observation",
+    worldId: "W",
+    observationId: "duplicate-inbox",
+    actorId: "counter",
+  }).state;
+  const duplicateInbox = structuredClone(deliveredBefore);
+  const inbox = duplicateInbox.worlds.W?.actors.counter?.inbox;
+  assert.ok(inbox?.[0]);
+  inbox.push(inbox[0]);
+
+  const basicBefore = basicWorld();
+  const duplicateHistory = structuredClone(basicBefore);
+  const history = duplicateHistory.worlds.W?.history;
+  assert.ok(history?.[0]);
+  history.push(history[0]);
+
+  const duplicateCapability = structuredClone(basicBefore);
+  const capabilityIds =
+    duplicateCapability.worlds.W?.actors.counter?.capabilityIds;
+  assert.ok(capabilityIds?.[0]);
+  capabilityIds.push(capabilityIds[0]);
+
+  const selfReferentialState = structuredClone(basicBefore);
+  const actor = selfReferentialState.worlds.W?.actors.counter;
+  assert.ok(actor);
+  actor.state = {
+    ...actor.state,
+    previous: actor.state.id,
+  };
+
+  const cases = [
+    {
+      before: deliveredBefore,
+      invalid: duplicateInbox,
+      command: {
+        kind: "step_actor",
+        worldId: "W",
+        actorId: "counter",
+      } as const,
+    },
+    {
+      before: basicBefore,
+      invalid: duplicateHistory,
+      command: {
+        kind: "declare_external_evidence",
+        statement: "must-not-normalize-duplicate-history",
+        detail: {},
+      } as const,
+    },
+    {
+      before: basicBefore,
+      invalid: duplicateCapability,
+      command: {
+        kind: "declare_external_evidence",
+        statement: "must-not-normalize-duplicate-capability",
+        detail: {},
+      } as const,
+    },
+    {
+      before: basicBefore,
+      invalid: selfReferentialState,
+      command: {
+        kind: "declare_external_evidence",
+        statement: "must-not-normalize-self-lineage",
+        detail: {},
+      } as const,
+    },
+  ];
+
+  for (const candidate of cases) {
+    assertSystemInvariants(candidate.before);
+    assert.throws(
+      () => assertSystemInvariants(candidate.invalid),
+      InvariantViolation,
+    );
+    assert.throws(
+      () => initializeStorage(candidate.invalid),
+      InvariantViolation,
+    );
+
+    const storage = initializeStorage(candidate.before);
+    installCandidate(storage, candidate.invalid);
+    assert.deepEqual(recover(storage), candidate.before);
+
+    const invalidBytes = canonicalize(candidate.invalid);
+    assert.deepEqual(apply(candidate.invalid, candidate.command), {
+      kind: "Rejected",
+      reason: "InvalidSystemState",
+    });
+    assert.equal(canonicalize(candidate.invalid), invalidBytes);
+  }
 });
