@@ -2,13 +2,19 @@
 
 use sha2::{Digest, Sha256};
 
+pub mod durable;
+
 pub const MAX_CONTENTS: usize = 32;
 pub const MAX_ROOTS: usize = 24;
 pub const MAX_FILES: usize = 12;
 pub const MAX_PATH_BYTES: usize = 48;
 pub const MAX_FILE_BYTES: usize = 384;
+pub const MAX_IMAGE_BYTES: usize = 8192;
 
 const NO_ROOT: u8 = u8::MAX;
+const IMAGE_MAGIC: [u8; 8] = *b"RWMFS001";
+const IMAGE_SCHEMA: u16 = 1;
+const IMAGE_HEADER_BYTES: usize = 52;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RootId(pub u8);
@@ -68,6 +74,8 @@ pub enum Error {
     GenerationExhausted,
     HashCollision,
     CorruptRoot,
+    ImageTooSmall,
+    InvalidImage,
 }
 
 #[derive(Clone, Copy)]
@@ -281,6 +289,109 @@ impl WorldFs {
         })
     }
 
+    pub fn encoded_len(&self, capability: Capability) -> Result<usize, Error> {
+        require(capability, Rights::READ_LIST)?;
+        let root = self.root(capability)?;
+        let mut length = IMAGE_HEADER_BYTES;
+        for entry in root.entries.iter().filter(|entry| entry.occupied) {
+            let content = self.content(entry.content_hash)?;
+            length = length
+                .checked_add(3)
+                .and_then(|value| value.checked_add(entry.path().len()))
+                .and_then(|value| value.checked_add(usize::from(content.length)))
+                .ok_or(Error::ImageTooSmall)?;
+        }
+        if length > MAX_IMAGE_BYTES {
+            return Err(Error::ImageTooSmall);
+        }
+        Ok(length)
+    }
+
+    pub fn encode(&self, capability: Capability, output: &mut [u8]) -> Result<usize, Error> {
+        let required = self.encoded_len(capability)?;
+        if output.len() < required {
+            return Err(Error::ImageTooSmall);
+        }
+        let root = self.root(capability)?;
+        output[..required].fill(0);
+        output[..8].copy_from_slice(&IMAGE_MAGIC);
+        output[8..10].copy_from_slice(&IMAGE_SCHEMA.to_le_bytes());
+        output[10] = root.entries.iter().filter(|entry| entry.occupied).count() as u8;
+        output[12..20].copy_from_slice(&root.generation.to_le_bytes());
+        output[20..52].copy_from_slice(&root.hash);
+        let mut cursor = IMAGE_HEADER_BYTES;
+        for entry in root.entries.iter().filter(|entry| entry.occupied) {
+            let content = self.content(entry.content_hash)?;
+            output[cursor] = entry.path_length;
+            output[cursor + 1..cursor + 3].copy_from_slice(&content.length.to_le_bytes());
+            cursor += 3;
+            output[cursor..cursor + entry.path().len()].copy_from_slice(entry.path());
+            cursor += entry.path().len();
+            let content_length = usize::from(content.length);
+            output[cursor..cursor + content_length]
+                .copy_from_slice(&content.bytes[..content_length]);
+            cursor += content_length;
+        }
+        Ok(required)
+    }
+
+    pub fn decode(image: &[u8]) -> Result<(Self, Capability), Error> {
+        if image.len() < IMAGE_HEADER_BYTES
+            || image.len() > MAX_IMAGE_BYTES
+            || image[..8] != IMAGE_MAGIC
+            || u16::from_le_bytes([image[8], image[9]]) != IMAGE_SCHEMA
+            || image[11] != 0
+        {
+            return Err(Error::InvalidImage);
+        }
+        let file_count = usize::from(image[10]);
+        if file_count > MAX_FILES {
+            return Err(Error::InvalidImage);
+        }
+        let generation =
+            u64::from_le_bytes(image[12..20].try_into().map_err(|_| Error::InvalidImage)?);
+        let expected_hash: [u8; 32] = image[20..52].try_into().map_err(|_| Error::InvalidImage)?;
+        let mut filesystem = Self::new();
+        let mut current = filesystem.root_capability();
+        let mut cursor = IMAGE_HEADER_BYTES;
+        for _ in 0..file_count {
+            let entry_header = image.get(cursor..cursor + 3).ok_or(Error::InvalidImage)?;
+            let path_length = usize::from(entry_header[0]);
+            let content_length =
+                usize::from(u16::from_le_bytes([entry_header[1], entry_header[2]]));
+            cursor += 3;
+            let path = image
+                .get(cursor..cursor + path_length)
+                .ok_or(Error::InvalidImage)?;
+            cursor += path_length;
+            let content = image
+                .get(cursor..cursor + content_length)
+                .ok_or(Error::InvalidImage)?;
+            cursor += content_length;
+            if filesystem.read(current, path) != Err(Error::FileNotFound) {
+                return Err(Error::InvalidImage);
+            }
+            current = filesystem
+                .write(current, path, content)
+                .map_err(|_| Error::InvalidImage)?;
+        }
+        if cursor != image.len() {
+            return Err(Error::InvalidImage);
+        }
+
+        let root = filesystem
+            .roots
+            .get_mut(usize::from(current.root.0))
+            .ok_or(Error::InvalidImage)?;
+        root.parent = NO_ROOT;
+        root.generation = generation;
+        root.hash = hash_root(root);
+        if root.hash != expected_hash {
+            return Err(Error::InvalidImage);
+        }
+        Ok((filesystem, current))
+    }
+
     fn root(&self, capability: Capability) -> Result<&Root, Error> {
         let root = self
             .roots
@@ -291,6 +402,13 @@ impl WorldFs {
             return Err(Error::CorruptRoot);
         }
         Ok(root)
+    }
+
+    fn content(&self, hash: [u8; 32]) -> Result<&Content, Error> {
+        self.contents
+            .iter()
+            .find(|content| content.occupied && content.hash == hash)
+            .ok_or(Error::CorruptRoot)
     }
 
     #[cfg(test)]
@@ -337,8 +455,6 @@ fn hash_content(bytes: &[u8]) -> [u8; 32] {
 fn hash_root(root: &Root) -> [u8; 32] {
     let mut hash = Sha256::new();
     hash.update(b"RWM-WORLDFS-ROOT-v1");
-    hash.update(root.parent.to_le_bytes());
-    hash.update(root.generation.to_le_bytes());
     for entry in root.entries.iter().filter(|entry| entry.occupied) {
         hash.update(entry.path_length.to_le_bytes());
         hash.update(entry.path());
@@ -427,5 +543,55 @@ mod tests {
             filesystem.write(root, b"/contains space", b"value"),
             Err(Error::InvalidPath)
         );
+    }
+
+    #[test]
+    fn canonical_image_round_trip_preserves_view_hash_and_generation() {
+        let mut filesystem = WorldFs::new();
+        let root = filesystem.root_capability();
+        let first = filesystem.write(root, b"/a", b"alpha").unwrap();
+        let current = filesystem.write(first, b"/b", b"beta").unwrap();
+        let mut image = [0_u8; MAX_IMAGE_BYTES];
+        let length = filesystem.encode(current, &mut image).unwrap();
+
+        let (recovered, recovered_root) = WorldFs::decode(&image[..length]).unwrap();
+        assert_eq!(
+            recovered.root_hash(recovered_root),
+            filesystem.root_hash(current)
+        );
+        assert_eq!(
+            recovered.generation(recovered_root),
+            filesystem.generation(current)
+        );
+        assert_eq!(recovered.read(recovered_root, b"/a"), Ok(&b"alpha"[..]));
+        assert_eq!(recovered.read(recovered_root, b"/b"), Ok(&b"beta"[..]));
+    }
+
+    #[test]
+    fn image_corruption_and_duplicate_paths_are_rejected() {
+        let mut filesystem = WorldFs::new();
+        let root = filesystem.root_capability();
+        let current = filesystem.write(root, b"/a", b"alpha").unwrap();
+        let mut image = [0_u8; MAX_IMAGE_BYTES];
+        let length = filesystem.encode(current, &mut image).unwrap();
+
+        image[20] ^= 1;
+        assert!(matches!(
+            WorldFs::decode(&image[..length]),
+            Err(Error::InvalidImage)
+        ));
+        image[20] ^= 1;
+
+        let entry_length = length - IMAGE_HEADER_BYTES;
+        image[10] = 2;
+        image.copy_within(
+            IMAGE_HEADER_BYTES..length,
+            IMAGE_HEADER_BYTES + entry_length,
+        );
+        let duplicate_length = length + entry_length;
+        assert!(matches!(
+            WorldFs::decode(&image[..duplicate_length]),
+            Err(Error::InvalidImage)
+        ));
     }
 }

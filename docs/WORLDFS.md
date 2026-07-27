@@ -43,16 +43,30 @@ without mutable global path authority.
 
 ## Deliberate non-claims
 
-The first implementation is memory-resident. It demonstrates immutable
+The kernel integration at X1 is memory-resident. It demonstrates immutable
 content, copy-on-write roots, snapshot isolation, bounds, and capability
 attenuation, but it does not yet survive reboot.
 
-It must not be described as durable WorldFS until a later milestone:
+The portable X2 durability core is now implemented below the driver boundary:
 
-- encodes content and roots into the existing storage model;
-- publishes one new logical root through explicit storage microsteps;
+- canonical schema-1 snapshot encoding rejects corruption, duplicate paths,
+  trailing bytes, invalid bounds, and a mismatched logical root hash;
+- two content slots and two independently checked head sectors alternate by
+  publication generation;
+- publication writes every sector of the inactive payload, flushes it, writes
+  the inactive head, then flushes the head;
+- recovery validates each head, payload SHA-256, canonical WorldFS image, and
+  logical root hash independently before choosing the highest valid
+  generation;
+- all 20 crash prefixes around a second publication recover exactly the old or
+  new root, and a corrupt newer head falls back to its valid predecessor.
+
+This is executable storage-model evidence, not yet x86 device evidence.
+
+It must not be described as durable on x86 until the remaining milestone work:
+
 - flushes through an x86 block driver;
-- passes crash-prefix and multi-boot recovery checks;
+- passes multi-boot recovery checks against that emulated device;
 - recovers exactly the previous or new logical root, never a mixture.
 
 The FAT32 partition in the x86 image remains bootloader media and is not
