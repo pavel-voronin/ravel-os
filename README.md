@@ -46,6 +46,9 @@ task-local capability tables.
 - non-amplifying attenuation and transfer, deletion, and bounded revocation;
 - synchronous endpoint IPC and deterministic cooperative scheduling;
 - visible denial when a task copies another task's raw handle.
+- a shared `no_std` host/U-mode scalar world runtime;
+- capability-delivered observation, atomic turn, supervised fault, fork,
+  frontier conflict, reversible intent, and causal explanation.
 
 The normative design is in [`docs/`](docs/). In particular,
 [`docs/INVARIANTS.md`](docs/INVARIANTS.md) defines the properties checked by
@@ -129,6 +132,12 @@ Run the complete M4 builder gate from a clean commit with:
 
 ```sh
 npm run gate:m4
+```
+
+Run the complete M5 builder gate from a clean commit with:
+
+```sh
+npm run gate:m5
 ```
 
 Run the hardened V0A checks from a clean commit with:

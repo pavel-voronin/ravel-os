@@ -182,6 +182,14 @@ Acceptance:
 - a faulted actor leaves no partial durable delta;
 - `world explain` works on the kernel transcript.
 
+Current result: one fixed `no_std` Rust world function is shared by a host
+projection and code copied into an isolated U-mode page. Observation 35 arrives
+through capability IPC; the trace demonstrates atomic state 42, a
+state-preserving supervised fault, equivalent forks, one frontier winner,
+stale-branch denial, reversible intent 350, and causal explanation. No
+external adapter is called. `docs/WORLD_RUNTIME.md` states the intentionally
+bounded scalar scope, and `npm run gate:m5` records the clean builder result.
+
 ## M6 — Durable fork/replay and RealityBroker
 
 Value: survive reboot and safely distinguish reversible computation from

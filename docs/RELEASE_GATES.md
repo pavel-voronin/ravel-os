@@ -267,6 +267,22 @@ Exit:
 - host and kernel transcripts describe the same logical trace;
 - `world explain` resolves the kernel demonstration.
 
+Current M5 slice additionally requires:
+
+- the same `no_std` runtime function runs in host projection and U-mode;
+- observation input crosses a capability-authorized mailbox endpoint;
+- successful and supervised-fault traces have the declared atomic states;
+- fork, frontier winner, stale denial, reversible intent, and provenance are
+  visible in the exact QEMU transcript;
+- zero external adapter calls;
+- three fresh boots are byte-identical.
+
+Required artifacts:
+
+- `docs/WORLD_RUNTIME.md`
+- `docs/reports/M5_WORLD_RUNTIME_REPORT.md`
+- `gate-results/M5_WORLD_RUNTIME.json`
+
 ## M6 — Persistence and RealityBroker
 
 Entry: the world runtime runs above the kernel capability boundary.
