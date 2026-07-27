@@ -153,6 +153,16 @@ Acceptance:
 - an otherwise identical task without it receives a visible denial;
 - kernel tests cover non-amplification and cross-address-space isolation.
 
+Current result: `world-kernel-core` provides fixed `no_std` task tables,
+generation-checked handles, five typed object kinds, subset-only attenuation
+and transfer, deletion, and preflighted bounded descendant revocation. In
+QEMU, an isolated receiver blocks at endpoint 42, an authorized sender
+delivers `42`, the receiver is activated again, and a third U-mode task that
+copies the sender's raw handle is denied. The four cooperative activations and
+complete transcript are deterministic. `npm run gate:m4` records the clean
+bounded builder result; the limitations in `docs/CAPABILITY_KERNEL.md` remain
+part of the contract.
+
 ## M5 — World runtime on the kernel
 
 Value: run the project’s distinctive computation model on its own kernel.

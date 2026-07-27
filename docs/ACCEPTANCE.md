@@ -93,11 +93,20 @@ retroactively relabel any independent FAIL or weaken the release invariants.
 - Missing evidence, hidden fail markers, timeouts, signals, stderr, and
   non-zero exits cannot pass the host runner.
 
-## Capability kernel and world runtime
+## Capability kernel
 
 - Frames, address spaces, tasks, endpoints, IRQs, and capabilities have
   negative access tests.
 - At least two user tasks communicate only when authority permits it.
+- Handles are task-local and stale generations cannot regain authority.
+- Attenuation and transfer reject rights amplification.
+- An undersized revocation budget is state-preserving; a sufficient budget
+  removes every declared descendant.
+- The deterministic scheduler visibly blocks, wakes, completes, and denies
+  the declared task activations.
+
+## World runtime on the kernel
+
 - The world runtime runs in user space above kernel IPC.
 - The kernel transcript demonstrates actor turn, fork, denial, provenance,
   and controlled external intent handling.

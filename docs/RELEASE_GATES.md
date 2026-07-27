@@ -215,10 +215,40 @@ Entry: boot nucleus gate passes.
 
 Exit:
 
-- capability-controlled kernel objects and IPC;
-- non-amplification, denial, transfer, attenuation, and revocation tests;
-- deterministic single-core scheduling;
-- user-visible authority demo.
+- fixed typed capability entries represent frames, address spaces, tasks,
+  endpoints, and IRQs;
+- user handles are task-local and generation-checked;
+- attenuation and transfer cannot amplify rights;
+- deletion invalidates stale handles, including after slot reuse;
+- bounded revocation either changes nothing or removes every live descendant
+  within the supplied budget;
+- U-mode endpoint receive/send syscalls authorize against the current task;
+- an authorized task delivers `42`, while a task copying the same raw handle
+  receives a visible denial;
+- four cooperative activations and the complete QEMU transcript are
+  deterministic;
+- a machine-readable M4 self-gate records the exact commit and ELF digest.
+
+Required commands:
+
+```text
+npm ci
+npm run verify
+npm run gate:m4:kernel
+npm run determinism:m4
+npm run demo:kernel
+npm run gate:m4
+```
+
+Required artifacts:
+
+- `docs/CAPABILITY_KERNEL.md`
+- `docs/reports/M4_CAPABILITY_MICROKERNEL_REPORT.md`
+- `gate-results/M4_CAPABILITY_MICROKERNEL.json`
+
+M4 is a fixed-capacity cooperative slice, not a claim of general preemptive
+scheduling, full userspace capability management, physical IRQ delivery, or
+global proof.
 
 ## M5 — World runtime on the kernel
 

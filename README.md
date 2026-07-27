@@ -6,11 +6,12 @@ external effects cross a monotonically claimed frontier; every internal result
 has causal provenance.
 
 The repository contains the hardened v0a builder candidate, the M1 portable
-runtime, the M2 sandbox for user-supplied WebAssembly actors, and the M3
-bootable RISC-V nucleus. The same no-ambient-authority interpreter runs on the
-host and nested inside the browser WebAssembly artifact. A separate
-freestanding kernel now boots on QEMU `virt` and enforces user/kernel memory
-isolation with real RISC-V privilege modes and Sv39 page tables.
+runtime, the M2 sandbox for user-supplied WebAssembly actors, the M3 bootable
+RISC-V nucleus, and the M4 capability microkernel slice. The same
+no-ambient-authority interpreter runs on the host and nested inside the browser
+WebAssembly artifact. A separate freestanding kernel boots on QEMU `virt`,
+enforces user/kernel memory isolation, and authorizes synchronous IPC through
+task-local capability tables.
 
 ## Current scope
 
@@ -40,6 +41,11 @@ isolation with real RISC-V privilege modes and Sv39 page tables.
   layout;
 - visible load and store page faults for forbidden kernel access;
 - byte-identical repeated boot transcripts and controlled pass/fail shutdown.
+- typed frame, address-space, task, endpoint, and IRQ capabilities;
+- generation-checked task-local handles;
+- non-amplifying attenuation and transfer, deletion, and bounded revocation;
+- synchronous endpoint IPC and deterministic cooperative scheduling;
+- visible denial when a task copies another task's raw handle.
 
 The normative design is in [`docs/`](docs/). In particular,
 [`docs/INVARIANTS.md`](docs/INVARIANTS.md) defines the properties checked by
@@ -86,10 +92,11 @@ npm run demo:kernel
 ```
 
 This builds a freestanding release ELF, starts one QEMU virtual machine, shows
-the real emulated UART, checks two user tasks and both forbidden kernel-memory
-accesses, and requires controlled shutdown. See
-[`docs/KERNEL_BOOT.md`](docs/KERNEL_BOOT.md) for the popular explanation and
-exact machine boundary.
+the real emulated UART, repeats the M3 memory-isolation checks, and then runs
+the M4 authorized/denied endpoint scenario. See
+[`docs/KERNEL_BOOT.md`](docs/KERNEL_BOOT.md) for the machine boundary and
+[`docs/CAPABILITY_KERNEL.md`](docs/CAPABILITY_KERNEL.md) for the current
+authority demonstration.
 
 Run the interactive Rust/WebAssembly demonstration with:
 
@@ -118,6 +125,12 @@ Run the complete M3 builder gate from a clean commit with:
 npm run gate:m3
 ```
 
+Run the complete M4 builder gate from a clean commit with:
+
+```sh
+npm run gate:m4
+```
+
 Run the hardened V0A checks from a clean commit with:
 
 ```sh
@@ -143,5 +156,11 @@ and writes through hardware page faults, and produces a deterministic UART
 transcript. Source commit
 `c3338e5e7b348cfd1a2bd6050b796729b2485d36` completed its clean builder
 self-gate; the exact machine result is recorded by `npm run gate:m3`. The next
-implementation milestone is M4: capability objects, synchronous IPC,
-deterministic scheduling, explicit authority denial, and bounded revocation.
+implementation milestone, M4, now adds task-local typed capabilities,
+synchronous endpoint IPC, deterministic cooperative scheduling, explicit
+copied-handle denial, and bounded revocation. Its clean source candidate and
+machine result are recorded by `npm run gate:m4`.
+
+The next implementation milestone is M5: run the portable world runtime in
+user space above kernel IPC, including mailboxes, atomic actor turns,
+supervision, fork, and causal provenance.

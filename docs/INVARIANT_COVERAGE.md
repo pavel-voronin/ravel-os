@@ -132,13 +132,20 @@ constitute the M4 capability non-amplification proof.
   roots. The second task's attempted read and write of kernel text produce
   expected hardware page faults, while equal user virtual addresses retain
   distinct physical values.
+- **M4 capability evidence:** task-local generation-checked tables bind object
+  kind and rights. Direct tests reject copied handles, incompatible object
+  rights, attenuation/transfer amplification, stale handles, and undersized
+  revocation budgets. The QEMU syscall path authorizes an endpoint sender and
+  denies another U-mode task passing the same raw handle value.
 - **Bounded explorer:** no capability creation, transfer, attenuation, or
   revocation commands are explored.
 - **Durability:** capability tables are included in snapshots, but no
   capability-operation transition is selected.
-- **Remaining limitation:** V0A and M2 have bootstrap/turn-view capabilities
-  only. M3 establishes page isolation but has no kernel capability tables;
-  derivation, transfer, deletion, and revocation remain M4 work.
+- **Remaining limitation:** M4 capability management is fixed-capacity and
+  kernel-internal; the user ABI currently exposes endpoint send/receive rather
+  than general derivation syscalls. Capability transfer inside IPC, reply
+  capabilities, lineage reclamation, and concurrent-hart behavior remain
+  future work.
 
 ## 5. Fork rebinds capabilities to an isolated child authority domain
 
