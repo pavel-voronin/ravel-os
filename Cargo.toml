@@ -2,6 +2,7 @@
 members = [
     "rust/world-core",
     "rust/world-demo",
+    "rust/world-wasm",
 ]
 resolver = "3"
 

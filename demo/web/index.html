@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Интерактивное WASM-демо Reversible World Machine: два возможных мира конкурируют за одно изменение реальности."
+    />
+    <title>Два мира, одна реальность · Reversible World Machine</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="masthead">
+        <a class="wordmark" href="#demo" aria-label="Reversible World Machine">
+          <span class="wordmark-mark" aria-hidden="true">RW</span>
+          <span>Reversible World Machine</span>
+        </a>
+        <div class="milestone">
+          <span class="milestone-dot" aria-hidden="true"></span>
+          M1 · первый переносимый срез
+        </div>
+      </header>
+
+      <main>
+        <section class="hero" aria-labelledby="page-title">
+          <div class="hero-copy">
+            <p class="eyebrow">Живой эксперимент внутри браузера</p>
+            <h1 id="page-title">Два возможных мира.<br />Одна реальность.</h1>
+            <p class="hero-lede">
+              Мир можно безопасно разветвить и исследовать оба будущих. Но
+              необратимое действие — например, отправка платежа — должно
+              произойти только один раз.
+            </p>
+            <a class="text-link" href="#demo">Провести эксперимент ↓</a>
+          </div>
+
+          <aside class="engine-card" aria-labelledby="engine-title">
+            <div class="engine-status" id="engine-status" role="status" aria-live="polite">
+              <span class="engine-light" aria-hidden="true"></span>
+              Загружаю Rust-ядро…
+            </div>
+            <p class="engine-kicker">Исполняющий слой</p>
+            <h2 id="engine-title">world-core → WebAssembly</h2>
+            <p>
+              Переходы считает переносимое Rust-ядро. Страница только показывает
+              полученный результат.
+            </p>
+            <dl class="engine-facts">
+              <div>
+                <dt>Контракт</dt>
+                <dd id="contract-version">—</dd>
+              </div>
+              <div>
+                <dt>Отпечаток заявки</dt>
+                <dd id="claim-fingerprint">—</dd>
+              </div>
+            </dl>
+          </aside>
+        </section>
+
+        <section class="experiment" id="demo" aria-labelledby="experiment-title">
+          <div class="experiment-header">
+            <div>
+              <p class="eyebrow">Управляемый сценарий</p>
+              <h2 id="experiment-title">Кто получит право изменить внешний мир?</h2>
+            </div>
+            <p class="step-counter" id="step-counter">Шаг 1 из 4</p>
+          </div>
+
+          <nav class="step-nav" aria-label="Шаги эксперимента">
+            <button class="step-pill is-current" type="button" data-stage="0">
+              <span>01</span> Намерение
+            </button>
+            <button class="step-pill" type="button" data-stage="1">
+              <span>02</span> Развилка
+            </button>
+            <button class="step-pill" type="button" data-stage="2">
+              <span>03</span> Заявка A
+            </button>
+            <button class="step-pill" type="button" data-stage="3">
+              <span>04</span> Проверка B
+            </button>
+          </nav>
+
+          <div class="experiment-grid">
+            <div class="world-stage">
+              <div class="source-world">
+                <span class="node-glyph" aria-hidden="true">◉</span>
+                <div>
+                  <p>Исходный мир</p>
+                  <span>«Отправить один платёж»</span>
+                </div>
+              </div>
+
+              <div class="fork-path" id="fork-path" aria-hidden="true">
+                <span></span>
+              </div>
+
+              <div class="branches">
+                <article class="branch-card" id="branch-a">
+                  <div class="branch-heading">
+                    <span class="branch-letter">A</span>
+                    <div>
+                      <p>Ветка A</p>
+                      <span class="branch-subtitle">ещё не существует</span>
+                    </div>
+                  </div>
+                  <div class="branch-intent">
+                    <span>Намерение</span>
+                    <strong class="branch-intent-status">—</strong>
+                  </div>
+                  <div class="branch-cursor">
+                    Видимая граница реальности
+                    <strong class="branch-cursor-value">#0</strong>
+                  </div>
+                </article>
+
+                <article class="branch-card" id="branch-b">
+                  <div class="branch-heading">
+                    <span class="branch-letter">B</span>
+                    <div>
+                      <p>Ветка B</p>
+                      <span class="branch-subtitle">ещё не существует</span>
+                    </div>
+                  </div>
+                  <div class="branch-intent">
+                    <span>Намерение</span>
+                    <strong class="branch-intent-status">—</strong>
+                  </div>
+                  <div class="branch-cursor">
+                    Видимая граница реальности
+                    <strong class="branch-cursor-value">#0</strong>
+                  </div>
+                </article>
+              </div>
+
+              <div class="reality-boundary" id="reality-boundary">
+                <div class="reality-label">
+                  <span>Необратимая граница</span>
+                  <strong>Внешняя реальность</strong>
+                </div>
+                <div class="frontier">
+                  <span>Текущая позиция</span>
+                  <strong id="frontier-value">#0</strong>
+                </div>
+                <div class="claim-count">
+                  <span>Принято заявок</span>
+                  <strong id="claim-count">0</strong>
+                </div>
+              </div>
+            </div>
+
+            <aside class="narrative" aria-live="polite">
+              <p class="narrative-label" id="narrative-label">До развилки</p>
+              <h3 id="narrative-title">Есть одно возможное действие</h3>
+              <p id="narrative-body">
+                Исходный мир подготовил намерение отправить платёж. Пока это
+                только обратимая запись: снаружи ничего не произошло.
+              </p>
+
+              <div class="plain-proof">
+                <p>Что подтверждает ядро</p>
+                <ul id="proof-list">
+                  <li>Существует один вычислительный мир.</li>
+                  <li>Граница внешней реальности остаётся на позиции #0.</li>
+                  <li>Ни одна заявка ещё не принята.</li>
+                </ul>
+              </div>
+
+              <div class="narrative-actions">
+                <button id="reset-button" class="button button-secondary" type="button">
+                  Сначала
+                </button>
+                <button id="next-button" class="button button-primary" type="button" disabled>
+                  Загрузка…
+                </button>
+              </div>
+            </aside>
+          </div>
+
+          <div class="event-strip">
+            <p>Журнал причин</p>
+            <ol id="event-log">
+              <li class="is-visible">
+                <span>01</span>
+                Мир записал намерение, но не воздействовал на реальность.
+              </li>
+              <li>
+                <span>02</span>
+                Намерение скопировано в две независимые ветви.
+              </li>
+              <li>
+                <span>03</span>
+                Ветка A заняла единственную следующую позицию.
+              </li>
+              <li>
+                <span>04</span>
+                Ветка B увидела устаревшую позицию и была отклонена.
+              </li>
+            </ol>
+          </div>
+        </section>
+
+        <section class="interpretation" aria-labelledby="interpretation-title">
+          <p class="eyebrow">Смысл эксперимента</p>
+          <h2 id="interpretation-title">
+            Вычисление можно переиграть.<br />Совершённое действие — нельзя.
+          </h2>
+          <div class="interpretation-grid">
+            <article>
+              <span>01</span>
+              <h3>Ветки изолированы</h3>
+              <p>
+                Изменение одной ветви не переписывает память соседней. Можно
+                исследовать альтернативы независимо.
+              </p>
+            </article>
+            <article>
+              <span>02</span>
+              <h3>Право выдаётся атомарно</h3>
+              <p>
+                Победитель и внешняя граница продвигаются одним переходом.
+                Промежуточного «наполовину принято» состояния нет.
+              </p>
+            </article>
+            <article>
+              <span>03</span>
+              <h3>Проигрыш видим</h3>
+              <p>
+                Вторая ветвь не притворяется успешной: конфликт становится
+                явным результатом, который можно объяснить.
+              </p>
+            </article>
+          </div>
+        </section>
+
+        <section class="honesty-note" aria-labelledby="honesty-title">
+          <div>
+            <p class="eyebrow">Честная граница этого среза</p>
+            <h2 id="honesty-title">Это уже настоящее WASM-ядро, но ещё не вся ОС.</h2>
+          </div>
+          <p>
+            Сейчас показаны переносимость Rust-ядра, развилка миров и
+            монопольная заявка на внешнюю границу. Реальный платёж не
+            отправляется; акторная WASM-песочница, полная причинная история и
+            загрузка на RISC-V появятся в следующих срезах.
+          </p>
+        </section>
+      </main>
+
+      <footer>
+        <span>Reversible World Machine</span>
+        <span>Детерминированное ядро · без часов, случайности и фонового доступа</span>
+      </footer>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

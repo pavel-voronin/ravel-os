@@ -5,8 +5,9 @@ machine. Durable computation happens as atomic actor turns; worlds can fork;
 external effects cross a monotonically claimed frontier; every internal result
 has causal provenance.
 
-The repository currently contains v0a: a trusted semantic model and a separate
-durability refinement model. It is intentionally not a kernel yet.
+The repository contains the hardened v0a builder candidate plus the first M1
+vertical slice: the independent Rust core now runs in a host process and as a
+browser WebAssembly module. It is intentionally not a kernel yet.
 
 ## Current scope
 
@@ -19,6 +20,8 @@ durability refinement model. It is intentionally not a kernel yet.
 - execution, history, and world-head hashes;
 - one atomic `SystemHead` over worlds and external commitments;
 - bounded semantic exploration and crash-prefix refinement tests.
+- an independent `no_std`-compatible Rust core for fork and frontier claims;
+- a browser-loaded Rust/WebAssembly scenario with no ambient imports.
 
 The normative design is in [`docs/`](docs/). In particular,
 [`docs/INVARIANTS.md`](docs/INVARIANTS.md) defines the properties checked by
@@ -39,11 +42,28 @@ npm run verify
 `verify` performs strict TypeScript checking and runs the semantic, bounded
 exploration, and durability refinement suites.
 
-Run the guided demonstration with:
+Run the complete TypeScript guided demonstration with:
 
 ```sh
 npm run demo
 ```
+
+Run the portable Rust console preview with:
+
+```sh
+npm run demo:rust
+```
+
+Run the interactive Rust/WebAssembly demonstration with:
+
+```sh
+npm run demo:web
+```
+
+The last command builds the real `wasm32-unknown-unknown` module, prints a local
+URL, and serves a four-step Russian-language experiment. It visibly forks one
+intent into two worlds, gives branch A the only next external position, and
+shows branch B being rejected without creating a second claim.
 
 Run the hardened V0A checks from a clean commit with:
 
@@ -59,7 +79,7 @@ audit.
 
 ## Next boundary
 
-The next milestone is v0b: execute actor definitions inside a deterministic
-sandbox with fuel metering and no ambient access to the host clock,
-filesystem, network, entropy, environment, or arbitrary callbacks. Kernel
-work begins only after that enforcement model is stable.
+M1 is in progress, not complete. The next slice expands the portable core from
+fork/frontier agreement to deterministic actor turns, shared transition
+fixtures, fuel-bounded faults, and a complete host↔WebAssembly transcript.
+Kernel work begins only after the portable enforcement model is stable.

@@ -10,13 +10,15 @@
     "demo:v0a": "npm run demo",
     "determinism:v0a": "node --experimental-strip-types gate/determinism-v0a.ts",
     "demo:rust": "cargo run -q -p world-demo",
+    "demo:web": "node demo/web/serve.mjs",
     "explore:v0a": "node --experimental-strip-types gate/explore-v0a.ts",
     "gate:v0a": "node --experimental-strip-types gate/v0a.ts",
+    "gate:m1:wasm": "node --check demo/web/app.js && node --check demo/web/serve.mjs && node --test --experimental-strip-types tests/wasm-demo.test.ts && cargo test -p world-wasm",
     "mutation:v0a": "node --experimental-strip-types gate/mutation-v0a.ts",
     "refinement:v0a": "node --experimental-strip-types gate/refinement-v0a.ts",
     "test": "node --test --experimental-strip-types tests/*.test.ts",
     "verify:model": "npm run check && npm test",
-    "verify:rust": "cargo test --workspace && cargo check -p world-core --target wasm32-wasip1",
+    "verify:rust": "cargo test --workspace && cargo check -p world-core --target wasm32-wasip1 && cargo build -p world-wasm --target wasm32-unknown-unknown",
     "verify": "npm run verify:model && npm run verify:rust"
   },
   "devDependencies": {
