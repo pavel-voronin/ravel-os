@@ -7,7 +7,8 @@ background.
 
 ## Platform strategy
 
-The project intentionally has three layers:
+The project intentionally has three semantic and original execution layers,
+plus an additive x86_64 hardware track:
 
 ```text
 TypeScript reference model
@@ -20,6 +21,10 @@ Portable Rust world runtime
 RISC-V 64 microkernel
     Hardware isolation, tasks, memory, IPC, capabilities, interrupts,
     and boot on QEMU virt.
+
+x86_64 educational-OS track
+    A flashable BIOS/UEFI image that incrementally integrates a graphical
+    capability shell, WorldFS, networking, and named laptop support.
 ```
 
 The TypeScript model is not production code and will not be ported line by
@@ -252,6 +257,19 @@ instructions, and claim-to-evidence mapping are current. Source commit
 `a053ed01e585413111e51bfba0ad2ddf07d2ae70` completed the clean
 `SELF-GATE PASS` and is tagged `v0.1.0`. This finishes builder-owned M7 work;
 the independent hardened-release criterion remains explicitly separate.
+
+## X0–X4 — x86_64 educational-OS extension
+
+The post-0.1 track begins with an independently bootable x86_64 nucleus rather
+than attempting an immediate port of every RISC-V driver and service. X0
+delivers a single BIOS/UEFI raw image and graphical boot proof. X1 adds
+interrupts, keyboard input, a framebuffer console, and capability shell. X2
+adds copy-on-write WorldFS above the established durability contract. X3 adds
+virtio networking through an explicit broker. X4 validates one named physical
+laptop profile.
+
+The detailed platform boundary, non-claims, and acceptance sequence are in
+`docs/X86_64_PLATFORM.md`.
 
 ## Delivery discipline
 

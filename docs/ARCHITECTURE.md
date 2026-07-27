@@ -94,3 +94,28 @@ nor reimplements the world transitions.
 
 The release gate builds this directory twice and requires byte-identical
 manifests, then runs both execution surfaces from a copied package.
+
+## Post-0.1 x86_64 platform
+
+The x86_64 track is a second hardware surface, not a second semantic model.
+Its platform code is responsible for firmware handoff, interrupts, display,
+input, storage, and network devices. The existing portable runtime and
+durability contracts remain the source of world behavior.
+
+X0 intentionally stops at this boundary:
+
+```text
+BIOS or UEFI
+    │
+    ▼
+Pinned Limine bootloader ──► freestanding x86_64 ELF
+                                  │
+                                  ├── COM1 diagnostic transcript
+                                  └── 32-bit framebuffer title screen
+```
+
+The FAT32 partition is boot media, not a semantic filesystem. Later WorldFS
+operations will publish immutable logical roots through the durability layer;
+device writes remain storage microsteps. Likewise, future packet arrival
+becomes an explicit observation and outbound network activity remains brokered
+rather than becoming ambient actor authority.

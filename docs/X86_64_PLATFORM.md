@@ -1,0 +1,111 @@
+# x86_64 bootable platform
+
+The x86_64 track turns the completed world-machine research release into a
+flashable educational operating-system image. It is additive: it does not
+replace the TypeScript specification, portable Rust runtime, browser runtime,
+or RISC-V capability-kernel evidence.
+
+## Boundary with the world semantics
+
+Boot firmware, device discovery, interrupts, display, keyboard, disk blocks,
+and network packets are platform inputs. They do not become ambient semantic
+inputs to an actor turn.
+
+The platform layer may:
+
+- turn an explicit device event into a recorded observation;
+- render already-committed world state;
+- ask the durability layer to publish a logical state;
+- hand an explicit external intent to the RealityBroker.
+
+It may not:
+
+- let host time, entropy, firmware tables, filesystem state, or packets
+  silently alter a deterministic actor result;
+- treat drawing pixels or updating a shell line as a durable world commit;
+- claim that a FAT metadata update provides the existing publication/recovery
+  contract;
+- hide an uncertain external action behind an exactly-once statement.
+
+The FAT32 volume in milestone X0 exists only to let firmware and Limine locate
+the kernel. It is not the future user-visible WorldFS.
+
+## Fixed first hardware profile
+
+The first supported machine is intentionally narrow:
+
+- x86_64 CPU;
+- QEMU `q35`, one virtual CPU, 128 MiB RAM;
+- legacy BIOS/MBR and 64-bit UEFI removable-media boot;
+- Limine boot protocol base revision 6;
+- 32-bit linear framebuffer;
+- COM1 serial diagnostics;
+- QEMU `isa-debug-exit` only as an automated-test fixture.
+
+The initial physical profile is an x86_64 laptop that can boot unsigned
+removable media through either legacy BIOS or 64-bit UEFI and expose a
+framebuffer. Secure Boot must be disabled for the unsigned educational image.
+No claim is made yet for Wi-Fi, touchpads, audio, suspend, multiple CPUs, every
+GPU, or every USB controller.
+
+## Image layout
+
+`npm run x86:image` produces:
+
+```text
+dist/x86_64/
+├── rwm-x86_64.img   128 MiB raw disk/USB image
+├── BUILD.json       source, kernel, image, and bootloader identities
+└── SHA256SUMS       image checksum
+```
+
+The image has an active MBR FAT32 partition starting at the conventional
+1 MiB boundary. It contains:
+
+- Limine's installed BIOS stages and `limine-bios.sys`;
+- `EFI/BOOT/BOOTX64.EFI` for UEFI removable-media boot;
+- the same `limine.conf` for both firmware paths;
+- the freestanding `world-kernel-x86` ELF.
+
+Limine is downloaded from a pinned release and its archive is rejected unless
+its SHA-256 matches the value in the builder. This controls the bootloader
+input without pretending that the generated FAT timestamps are semantic world
+state.
+
+## Milestone sequence
+
+### X0 — Flashable graphical nucleus
+
+Value: one raw image really boots through BIOS and UEFI, enters repository
+kernel code, obtains a hardware framebuffer, draws a recognizable screen, and
+emits a machine-checked serial result.
+
+### X1 — Interrupts, input, and capability shell
+
+Value: type commands into the kernel without granting programs ambient access.
+Add GDT/IDT, exceptions, timer, PS/2 keyboard for the first physical profile,
+a framebuffer console, and a shell whose handles name explicit services.
+
+### X2 — WorldFS
+
+Value: inspect and change durable worlds using filesystem-like operations.
+Build a copy-on-write object namespace over the existing immutable records and
+double-head publication model. Paths are names inside a world snapshot, not
+global authority; open handles carry rights. Power-loss tests must preserve
+the exact before-or-after recovery property.
+
+### X3 — Network service
+
+Value: demonstrate explicit network authority without giving actors sockets.
+Start with QEMU virtio-net and a bounded Ethernet/ARP/IPv4/ICMP/UDP/TCP stack.
+A broker service owns the device capability; actors can only emit typed
+intents authorized by delegated endpoint capabilities.
+
+### X4 — Declared physical-laptop profile
+
+Value: boot the same image from USB on named hardware. Add only the storage,
+input, display, and wired-network drivers needed by an explicitly recorded
+test laptop. Broad PC compatibility and Wi-Fi remain later projects.
+
+Each milestone requires an automated QEMU gate, a visible demonstration,
+explicit negative cases, honest limitations, and a focused source commit.

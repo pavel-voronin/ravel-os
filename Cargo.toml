@@ -6,6 +6,7 @@ members = [
     "rust/world-sandbox",
     "rust/world-sandbox-demo",
     "rust/world-kernel",
+    "rust/world-kernel-x86",
     "rust/world-user-runtime",
     "rust/world-durable",
     "rust/world-wasm",

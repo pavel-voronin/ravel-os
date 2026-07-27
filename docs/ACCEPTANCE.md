@@ -128,3 +128,31 @@ retroactively relabel any independent FAIL or weaken the release invariants.
 - Each visible claim links to an automated test and relevant invariant.
 - Release artifacts are reproducible from a tag.
 - An independent final adversarial audit has no unresolved release blocker.
+
+## x86_64 educational-OS extension
+
+### X0 flashable graphical nucleus
+
+- One raw image contains an active MBR FAT32 partition and both BIOS and UEFI
+  removable-media boot paths.
+- Automated fresh QEMU boots through both firmware paths enter this
+  repository's freestanding x86_64 kernel.
+- The kernel obtains and writes a 32-bit linear framebuffer.
+- Serial output and a test-only exit device distinguish pass from fail.
+- The image records the source, kernel, bootloader, and SHA-256 identities.
+- The FAT32 boot volume is explicitly not claimed as WorldFS.
+
+### Extension completion
+
+- An interrupt-driven keyboard and framebuffer console support an interactive
+  capability shell.
+- A copy-on-write WorldFS preserves the existing exact before-or-after
+  publication/recovery property under declared crash prefixes.
+- Filesystem handles and network endpoints carry explicit attenuable authority;
+  path or socket names alone do not grant access.
+- A virtio-net QEMU demonstration records packet input as observations and
+  routes outbound effects through an explicit broker boundary.
+- One named physical x86_64 laptop profile boots from USB and has documented
+  display, input, storage, and wired-network results.
+- Automated gates and plain-language demonstrations cover each item without
+  claiming broad PC, GPU, Wi-Fi, or production compatibility.

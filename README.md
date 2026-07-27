@@ -25,6 +25,25 @@ The kernel is not Linux, DOS, POSIX, or a hosted program. QEMU loads the
 freestanding ELF without firmware. The browser is a separate portable runtime;
 it does not pretend to be the hardware kernel.
 
+## Active x86_64 operating-system track
+
+Development after release 0.1.0 adds a conventional, flashable PC boot surface
+without changing the world-machine semantics. The current X0 milestone
+produces one 128 MiB raw image that boots through both legacy BIOS and UEFI,
+enters a freestanding x86_64 Rust kernel, obtains a linear framebuffer, and
+draws a recognizable title screen.
+
+```text
+npm run gate:x0:x86       # build image; prove BIOS and UEFI boots in QEMU
+npm run demo:x86          # open the graphical BIOS demonstration
+npm run demo:x86 -- uefi  # open the graphical UEFI demonstration
+```
+
+The flashable artifact is `dist/x86_64/rwm-x86_64.img`. See
+[the image guide](docs/X86_64_IMAGE.md) before writing it to removable media
+and [the platform contract](docs/X86_64_PLATFORM.md) for the staged path to
+input/shell, WorldFS, networking, and a declared physical-laptop profile.
+
 ## Fastest understandable demonstration
 
 Requirements: Node.js 24+, rustup, and `qemu-system-riscv64`.
@@ -67,6 +86,7 @@ npm run demo:sandbox         # sandbox success/denial matrix
 npm run demo:web             # source-tree browser laboratory
 npm run demo:kernel          # diskless kernel contract
 npm run demo:persistence     # three QEMU processes with one disk
+npm run demo:x86             # flashable x86_64 graphical nucleus
 ```
 
 ## Verification
@@ -87,12 +107,15 @@ formal proofs.
 - [Threat model](docs/THREAT_MODEL.md)
 - [Claim-to-evidence map](docs/CLAIM_EVIDENCE.md)
 - [Build and release instructions](docs/RELEASE.md)
+- [x86_64 image instructions](docs/X86_64_IMAGE.md)
+- [x86_64 platform and milestone contract](docs/X86_64_PLATFORM.md)
 - [Normative project charter](docs/PROJECT_CHARTER.md)
 - [Normative invariants](docs/INVARIANTS.md)
 - [Normative storage model](docs/STORAGE_MODEL.md)
 - [Milestone roadmap](docs/ROADMAP.md)
 
-The implementation is intentionally fixed-capacity and narrow: one QEMU
-machine, one hart, cooperative tasks, a scalar kernel world projection, 56
-durable generations, and a simulated adapter. There is no filesystem, network,
-shell, SMP, real payment service, or exactly-once claim.
+The 0.1 runtime remains intentionally fixed-capacity and narrow: one RISC-V
+QEMU machine, one hart, cooperative tasks, a scalar kernel world projection,
+56 durable generations, and a simulated adapter. X0 adds an x86 boot image and
+framebuffer, but not yet a user-visible filesystem, keyboard shell, network,
+SMP, real payment service, or exactly-once claim.

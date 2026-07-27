@@ -11,7 +11,10 @@ The final system must run as:
 
 1. an executable reference specification;
 2. a portable Rust runtime, including a WebAssembly target;
-3. user-space services above a bootable RISC-V microkernel.
+3. user-space services above a bootable RISC-V microkernel;
+4. a flashable x86_64 educational-OS image that incrementally hosts a
+   capability shell, durable WorldFS, graphical console, and explicit network
+   service.
 
 Each layer must expose a demonstration understandable without assembly or
 kernel knowledge and must be backed by automated negative tests.
@@ -81,7 +84,9 @@ Self-gate reports must never be described as independent audit results.
 
 ## Completion
 
-The project is complete only when the requirements in `docs/ACCEPTANCE.md` are
-met by current, reproducible evidence for the portable runtime, WebAssembly
-artifact, and bootable RISC-V kernel. A successful intermediate gate is not
-project completion.
+Release 0.1 completion remains defined by the existing portable runtime,
+WebAssembly artifact, and bootable RISC-V evidence. The active x86_64
+educational-OS extension is complete only when the additional requirements in
+`docs/ACCEPTANCE.md` and `docs/X86_64_PLATFORM.md` have current reproducible
+evidence. A successful intermediate x86 gate is not completion of that
+extension.

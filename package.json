@@ -21,6 +21,7 @@
     "demo:kernel": "node --experimental-strip-types demo/kernel.ts",
     "demo:persistence": "node --experimental-strip-types demo/persistence.ts",
     "demo:release": "npm run release:build && node dist/reversible-world-machine-0.1.0/demo.mjs tour",
+    "demo:x86": "node --experimental-strip-types demo/x86.ts",
     "demo:web": "node demo/web/serve.mjs",
     "release:build": "node --experimental-strip-types release/build-release.ts",
     "explore:v0a": "node --experimental-strip-types gate/explore-v0a.ts",
@@ -39,12 +40,14 @@
     "gate:m6": "node --experimental-strip-types gate/m6.ts",
     "gate:m7:release": "node --experimental-strip-types gate/m7-release.ts",
     "gate:m7": "node --experimental-strip-types gate/m7.ts",
+    "gate:x0:x86": "npm run x86:image && node --experimental-strip-types platform/x86_64/test-image.ts",
     "mutation:v0a": "node --experimental-strip-types gate/mutation-v0a.ts",
     "refinement:v0a": "node --experimental-strip-types gate/refinement-v0a.ts",
     "test": "node --test --experimental-strip-types tests/*.test.ts",
     "verify:model": "npm run check && npm test",
     "verify:rust": "cargo test --locked --workspace && cargo check --locked -p world-core --target wasm32-wasip1 && cargo check --locked -p world-sandbox --target wasm32-unknown-unknown && cargo build --locked -p world-wasm --target wasm32-unknown-unknown --release",
-    "verify": "npm run verify:model && npm run verify:rust"
+    "verify": "npm run verify:model && npm run verify:rust",
+    "x86:image": "node --experimental-strip-types platform/x86_64/build-image.ts"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
