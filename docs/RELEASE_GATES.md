@@ -300,6 +300,41 @@ Exit:
 - controlled RealityBroker simulation with explicit ambiguity;
 - competing branches cannot materialize one frontier position twice.
 
+Current M6 slice additionally requires:
+
+- exact fixed-format records with SHA-256 content identities and alternating
+  checked `SystemHead` slots;
+- enumeration of every publication crash prefix in the declared volatile /
+  stable block model;
+- fallback from a corrupt newest head to the previous valid generation;
+- three independent QEMU processes recovering one shared virtio disk;
+- durable `DispatchStarted` before adapter eligibility;
+- an `Ambiguous` terminal outcome that survives another reboot without retry;
+- two fresh persistent scenarios with byte-identical corresponding
+  transcripts.
+
+Required commands:
+
+```text
+npm ci
+npm run verify
+npm run gate:m6:kernel
+npm run determinism:m6
+npm run demo:persistence
+npm run gate:m6
+```
+
+Required artifacts:
+
+- `docs/PERSISTENCE.md`
+- `docs/reports/M6_DURABLE_REALITY_BROKER_REPORT.md`
+- `gate-results/M6_DURABLE_REALITY_BROKER.json`
+
+The forced-crash checks are bounded to the exact fixed codec and in-memory
+volatile/stable block model. QEMU evidence covers clean process restart
+through a shared raw image. Neither is a global hardware proof or independent
+audit.
+
 ## Release
 
 Entry: all previous gates pass.

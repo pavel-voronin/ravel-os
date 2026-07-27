@@ -211,6 +211,16 @@ Acceptance:
 - a world resumes after QEMU reboot;
 - competing branches cannot materialize the same frontier position.
 
+Current result: `world-durable` implements fixed 512-byte immutable records,
+SHA-256 content identities, alternating checked heads, validation on
+publication and recovery, and exact before/after recovery across every
+declared crash prefix. The RV64 kernel drives a modern virtio-mmio block
+device. Three QEMU processes share one disk to publish, recover before
+dispatch, record an explicit ambiguous result, and recover it again without
+retry. Two independent three-boot scenarios have deterministic transcripts.
+The slice is fixed-capacity and scalar; it is bounded builder evidence rather
+than an arbitrary-hardware or global proof.
+
 ## M7 — Demonstration release
 
 Value: provide a self-contained artifact someone can run without understanding
