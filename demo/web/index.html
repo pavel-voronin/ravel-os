@@ -19,7 +19,7 @@
         </a>
         <div class="milestone">
           <span class="milestone-dot" aria-hidden="true"></span>
-          M2 · песочница акторов
+          M7 · демонстрационный релиз
         </div>
       </header>
 
@@ -250,7 +250,7 @@
         <section class="sandbox-lab" id="sandbox" aria-labelledby="sandbox-title">
           <div class="sandbox-header">
             <div>
-              <p class="eyebrow">M2 · вложенная песочница</p>
+              <p class="eyebrow">WASM · вложенная песочница</p>
               <h2 id="sandbox-title">Дайте актору код.<br />Не давайте ему весь компьютер.</h2>
             </div>
             <p class="sandbox-lede">
@@ -430,15 +430,16 @@
 
         <section class="honesty-note" aria-labelledby="honesty-title">
           <div>
-            <p class="eyebrow">Честная граница M2</p>
-            <h2 id="honesty-title">Пользовательский код уже изолирован. Железо — ещё впереди.</h2>
+            <p class="eyebrow">Честная граница M7</p>
+            <h2 id="honesty-title">Браузер показывает модель. QEMU запускает настоящее ядро.</h2>
           </div>
           <p>
-            Сейчас показаны переносимость Rust-ядра, детерминированный акторный
-            ход, развилка миров и настоящий вложенный интерпретатор для
-            загружаемых WASM-акторов. Реальный платёж не отправляется. Следующая
-            защита будет уже аппаратной: загрузка RISC-V-ядра, user mode и
-            изоляция памяти в QEMU.
+            Эта страница исполняет переносимый Rust/WASM runtime и вложенный
+            интерпретатор загружаемых акторов — не аппаратное ядро. Отдельный
+            QEMU-артефакт действительно загружает RISC-V-ядро, включает user
+            mode, изоляцию памяти, capability IPC и восстановление с диска.
+            Реальный платёж намеренно не отправляется: внешний адаптер
+            симулируется, а неоднозначный исход остаётся явным.
           </p>
         </section>
       </main>

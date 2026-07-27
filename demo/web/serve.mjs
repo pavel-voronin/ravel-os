@@ -85,7 +85,7 @@ server.listen(requestedPort, "127.0.0.1", () => {
     throw new Error("Demo server did not expose a TCP address");
   }
   console.log();
-  console.log("M2 browser demo is ready:");
+  console.log("M7 browser demo is ready:");
   console.log(`  http://127.0.0.1:${address.port}`);
   console.log();
   console.log("Press Ctrl+C to stop.");

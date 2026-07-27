@@ -329,7 +329,7 @@ dependencies = [
 
 [[package]]
 name = "world-core"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "serde_json",
  "sha2",
@@ -337,14 +337,14 @@ dependencies = [
 
 [[package]]
 name = "world-demo"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "world-core",
 ]
 
 [[package]]
 name = "world-durable"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "sha2",
  "world-user-runtime",
@@ -352,7 +352,7 @@ dependencies = [
 
 [[package]]
 name = "world-kernel"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "world-durable",
  "world-kernel-core",
@@ -361,11 +361,11 @@ dependencies = [
 
 [[package]]
 name = "world-kernel-core"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "world-sandbox"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "sha2",
  "wasmi",
@@ -374,18 +374,18 @@ dependencies = [
 
 [[package]]
 name = "world-sandbox-demo"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "world-sandbox",
 ]
 
 [[package]]
 name = "world-user-runtime"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "world-wasm"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "world-core",
  "world-sandbox",
