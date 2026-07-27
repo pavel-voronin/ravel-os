@@ -219,7 +219,9 @@ device. Three QEMU processes share one disk to publish, recover before
 dispatch, record an explicit ambiguous result, and recover it again without
 retry. Two independent three-boot scenarios have deterministic transcripts.
 The slice is fixed-capacity and scalar; it is bounded builder evidence rather
-than an arbitrary-hardware or global proof.
+than an arbitrary-hardware or global proof. Source commit
+`4dabed5874dbf85ab7c728027caa552387ec3f8d` completed the clean
+`SELF-GATE PASS`.
 
 ## M7 — Demonstration release
 

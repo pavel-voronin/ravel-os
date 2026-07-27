@@ -335,6 +335,12 @@ volatile/stable block model. QEMU evidence covers clean process restart
 through a shared raw image. Neither is a global hardware proof or independent
 audit.
 
+Candidate history:
+
+- Source commit `4dabed5874dbf85ab7c728027caa552387ec3f8d`
+  completed a clean `SELF-GATE PASS`. The exact machine-readable result and
+  report update are preserved separately from the source commit.
+
 ## Release
 
 Entry: all previous gates pass.

@@ -1,10 +1,10 @@
 # Milestone report: M6 durable RealityBroker
 
-Status: implementation complete; clean self-gate pending.
+Status: SELF-GATE PASS.
 
 ## Identity
 
-- Tested source commit: pending
+- Tested source commit: `4dabed5874dbf85ab7c728027caa552387ec3f8d`
 - Date and timezone: 2026-07-28, Asia/Makassar
 - Builder: primary development agent
 - Independent audit: not performed
@@ -35,8 +35,16 @@ No normative invariant or storage rule changed. M6 implements the existing
 root-before-head, double-slot recovery, shared-frontier, durable-dispatch, and
 explicit-ambiguity contracts for one fixed-capacity scalar slice.
 
-Final clean-gate counts, transcript hashes, tested commit, and ELF digest will
-be recorded after the source candidate is committed and tested cleanly.
+The clean gate passed 58 Node/TypeScript checks and 37 Rust checks. The three
+normalized QEMU transcript SHA-256 values were:
 
-Verdict pending. Any later `SELF-GATE PASS` remains bounded builder evidence,
-not an independent audit or global proof.
+- boot 1: `a8ee0473bc0df9d6688ea64c7f2648580debb54a648b276d2291e255f9b75ec5`;
+- boot 2: `fd3540bc4948ed66cbd47567208426065fb58798dc06c2ffcdef720bcdce6fcf`;
+- boot 3: `23bbce873d35075016ca2f56c58ef5985b3036684715efd046c722fc1814ac5c`.
+
+The 166,672-byte release ELF SHA-256 was
+`a647cff21d9e2f4d9a01a4d7111166ea8ebdebfa4572c2f8a5a4cb39075c8c7d`.
+The source began clean and remained unchanged.
+
+Verdict: `SELF-GATE PASS`. This is bounded builder evidence, not an
+independent audit or global proof.
