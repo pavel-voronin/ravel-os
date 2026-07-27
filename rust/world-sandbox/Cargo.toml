@@ -1,0 +1,14 @@
+[package]
+name = "world-sandbox"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[dependencies]
+sha2.workspace = true
+wasmi.workspace = true
+
+[build-dependencies]
+wat.workspace = true

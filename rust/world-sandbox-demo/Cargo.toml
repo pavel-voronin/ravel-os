@@ -1,0 +1,9 @@
+[package]
+name = "world-sandbox-demo"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+world-sandbox = { path = "../world-sandbox" }
