@@ -7,6 +7,7 @@ import type { Command } from "../model/commands.ts";
 import type { TurnContext } from "../model/actor-machine.ts";
 import { emptySystemState } from "../model/state.ts";
 import {
+  basicWorld,
   v0aActorDefinition,
   worldWithDeliveredMessage,
 } from "../fixtures/v0a.ts";
@@ -163,4 +164,93 @@ test("record identifiers cannot alias Object.prototype properties", () => {
   )?.value;
   assert.ok(world);
   assert.ok(Object.hasOwn(world.actors, "toString"));
+});
+
+test("create_actor ignores an inherited sendTargets iterator", () => {
+  const sendTargets = ["missing-target"];
+  const command = {
+    kind: "create_actor",
+    worldId: "W",
+    actorId: "array-prototype-actor",
+    definition: v0aActorDefinition,
+    initialState: { counter: 0 },
+    effectDomainId: null,
+    sendTargets,
+  } as const;
+  const commandBytes = canonicalize(command);
+  const clean = apply(basicWorld(), command);
+
+  const previousPrototype = Object.getPrototypeOf(sendTargets);
+  const pollutedPrototype = Object.create(previousPrototype);
+  Object.defineProperty(pollutedPrototype, Symbol.iterator, {
+    value: function* emptyIterator() {},
+    enumerable: false,
+    configurable: true,
+  });
+  Object.setPrototypeOf(sendTargets, pollutedPrototype);
+  let polluted;
+  try {
+    assert.equal(canonicalize(command), commandBytes);
+    polluted = apply(basicWorld(), command);
+  } finally {
+    Object.setPrototypeOf(sendTargets, previousPrototype);
+  }
+
+  assert.deepEqual(clean, {
+    kind: "Rejected",
+    reason: "UnknownSendTarget:missing-target",
+  });
+  assert.deepEqual(polluted, clean);
+});
+
+test("counter evaluator ignores an inherited rights includes method", () => {
+  const state = worldWithDeliveredMessage("prototype-rights", {
+    kind: "emit",
+    payload: { operation: "prototype-rights" },
+  });
+  const world = state.worlds.W;
+  const actor = world?.actors.counter;
+  const envelopeId = actor?.inbox[0];
+  const envelope = envelopeId ? world?.envelopes[envelopeId] : undefined;
+  assert.ok(world);
+  assert.ok(actor);
+  assert.ok(envelope);
+
+  const context: TurnContext = {
+    actorId: actor.id,
+    actorCodeHash: actor.definition.codeHash,
+    runtimeAbiVersion: actor.definition.runtimeAbiVersion,
+    durableState: actor.state.content,
+    inputEnvelope: envelope,
+    capabilityView: actor.capabilityIds.map(
+      (capabilityId) => world.capabilities[capabilityId]!,
+    ),
+    logicalTime: world.logicalTime,
+    prngSeed: "prototype-rights-seed",
+    fuel: V0_ACTOR_TURN_FUEL,
+    configuration: { sequencer: "single-v0" },
+  };
+  const rights = context.capabilityView[0]?.rights;
+  assert.ok(rights);
+  const contextBytes = canonicalize(context);
+  const clean = evaluateActor(actor.definition, context);
+
+  const previousPrototype = Object.getPrototypeOf(rights);
+  const pollutedPrototype = Object.create(previousPrototype);
+  Object.defineProperty(pollutedPrototype, "includes", {
+    value: () => false,
+    enumerable: false,
+    configurable: true,
+  });
+  Object.setPrototypeOf(rights, pollutedPrototype);
+  let polluted;
+  try {
+    assert.equal(canonicalize(context), contextBytes);
+    polluted = evaluateActor(actor.definition, context);
+  } finally {
+    Object.setPrototypeOf(rights, previousPrototype);
+  }
+
+  assert.equal(clean.kind, "Committed");
+  assert.deepEqual(polluted, clean);
 });

@@ -7,6 +7,17 @@ import { canonicalize, InvalidJsonValue, semanticId } from "./canonical-hash.ts"
 import type { Command } from "./commands.ts";
 import { assertSystemInvariants } from "./invariants.ts";
 import {
+  appendOwnArrayValue,
+  concatOwnArrays,
+  ownArrayForEach,
+  ownArrayLength,
+  ownArrayMap,
+  ownArraySome,
+  ownArrayValue,
+  removeFirstOwnArrayValue,
+  uniqueOwnArray,
+} from "./own-array.ts";
+import {
   assertCommandShape,
   hasOwnDataProperty,
   isKnownCommandKind,
@@ -29,6 +40,7 @@ import {
   type JsonValue,
   type SystemState,
   type World,
+  type WorldCapability,
 } from "./state.ts";
 
 export interface Applied {
@@ -75,7 +87,7 @@ function installHistory(
     parent: world.historyHead,
     data,
   });
-  world.history.push(id);
+  appendOwnArrayValue(world.history, id);
   world.historyHead = id;
   return id;
 }
@@ -184,10 +196,14 @@ export function apply(input: SystemState, command: Command): ApplyResult {
       ) {
         return reject("UnknownSupervisor");
       }
-      for (const target of command.sendTargets) {
+      let unknownSendTarget: string | null = null;
+      ownArrayForEach(command.sendTargets, (target) => {
         if (!ownRecordValue(world.actors, target)) {
-          return reject(`UnknownSendTarget:${target}`);
+          unknownSendTarget ??= target;
         }
+      });
+      if (unknownSendTarget !== null) {
+        return reject(`UnknownSendTarget:${unknownSendTarget}`);
       }
       if (
         command.effectDomainId !== null &&
@@ -238,9 +254,9 @@ export function apply(input: SystemState, command: Command): ApplyResult {
           parentCapabilityId: null,
           createdBy: actorHistory,
         });
-        actor.capabilityIds.push(id);
+        appendOwnArrayValue(actor.capabilityIds, id);
       }
-      for (const targetActorId of command.sendTargets) {
+      ownArrayForEach(command.sendTargets, (targetActorId) => {
         const id = capId(actor.id, "send", targetActorId);
         setOwnRecordValue(world.capabilities, id, {
           id,
@@ -251,8 +267,8 @@ export function apply(input: SystemState, command: Command): ApplyResult {
           parentCapabilityId: null,
           createdBy: actorHistory,
         });
-        actor.capabilityIds.push(id);
-      }
+        appendOwnArrayValue(actor.capabilityIds, id);
+      });
       return finish(state, [actorHistory]);
     }
 
@@ -265,7 +281,7 @@ export function apply(input: SystemState, command: Command): ApplyResult {
         "observation",
         command.observationId,
       );
-      state.evidence.push({
+      appendOwnArrayValue(state.evidence, {
         id: evidenceId,
         kind: "Observation",
         observationId: command.observationId,
@@ -319,7 +335,7 @@ export function apply(input: SystemState, command: Command): ApplyResult {
           deliveryHistory,
         },
       });
-      actor.inbox.push(messageId);
+      appendOwnArrayValue(actor.inbox, messageId);
       return finish(state, [deliveryHistory, messageId]);
     }
 
@@ -329,11 +345,14 @@ export function apply(input: SystemState, command: Command): ApplyResult {
       const actor = ownRecordValue(world.actors, command.actorId);
       if (!actor) return reject("UnknownActor");
       if (actor.status !== "Runnable") return reject("ActorNotRunnable");
-      const messageId = actor.inbox[0];
+      const messageId =
+        ownArrayLength(actor.inbox) === 0
+          ? undefined
+          : ownArrayValue(actor.inbox, 0);
       if (!messageId) return reject("InboxEmpty");
       const envelope = ownRecordValue(world.envelopes, messageId);
       if (!envelope) throw new Error(`Missing envelope ${messageId}`);
-      const capabilityView = actor.capabilityIds.map((id) => {
+      const capabilityView = ownArrayMap(actor.capabilityIds, (id) => {
         const capability = ownRecordValue(world.capabilities, id);
         if (!capability) throw new Error(`Missing capability ${id}`);
         return capability;
@@ -357,11 +376,11 @@ export function apply(input: SystemState, command: Command): ApplyResult {
       const turnKind =
         result.kind === "Committed" ? "ActorTurnCommitted" : "ActorTurnFaulted";
       const turnHistoryId = historyId(world.id, world.historyHead, turnKind, messageId);
-      actor.inbox.shift();
+      removeFirstOwnArrayValue(actor.inbox);
 
       if (result.kind === "Fault") {
         actor.status = "Faulted";
-        actor.deadLetters.push({
+        appendOwnArrayValue(actor.deadLetters, {
           envelopeId: messageId,
           fault: result.fault,
           faultHistory: turnHistoryId,
@@ -391,8 +410,8 @@ export function apply(input: SystemState, command: Command): ApplyResult {
               failedEnvelopeId: messageId,
             },
           });
-          supervisor.inbox.push(supervisorMessageId);
-          supervisorMessageIds.push(supervisorMessageId);
+          appendOwnArrayValue(supervisor.inbox, supervisorMessageId);
+          appendOwnArrayValue(supervisorMessageIds, supervisorMessageId);
         }
         setOwnRecordValue(state.historyRecords, turnHistoryId, {
           id: turnHistoryId,
@@ -407,10 +426,13 @@ export function apply(input: SystemState, command: Command): ApplyResult {
             supervisorMessageIds,
           },
         });
-        world.history.push(turnHistoryId);
+        appendOwnArrayValue(world.history, turnHistoryId);
         world.historyHead = turnHistoryId;
         world.logicalTime += 1;
-        return finish(state, [turnHistoryId, ...supervisorMessageIds]);
+        return finish(
+          state,
+          concatOwnArrays([turnHistoryId], supervisorMessageIds),
+        );
       }
 
       const previousState = actor.state;
@@ -422,31 +444,34 @@ export function apply(input: SystemState, command: Command): ApplyResult {
         createdBy: turnHistoryId,
       };
       const outgoingMessageIds: string[] = [];
-      result.delta.outgoingMessages.forEach((outgoing, index) => {
-        const target = ownRecordValue(world.actors, outgoing.targetActorId);
-        if (!target) throw new Error(`Evaluator targeted missing actor`);
-        const message = semanticId(
-          "actor-output",
-          actor.id,
-          messageId,
-          "message",
-          index,
-        );
-        setOwnRecordValue(world.envelopes, message, {
-          id: message,
-          targetActorId: target.id,
-          payload: outgoing.payload,
-          origin: {
-            kind: "ActorTurn",
-            turnHistory: turnHistoryId,
-            senderActorId: actor.id,
-          },
-        });
-        target.inbox.push(message);
-        outgoingMessageIds.push(message);
-      });
+      ownArrayForEach(
+        result.delta.outgoingMessages,
+        (outgoing, index) => {
+          const target = ownRecordValue(world.actors, outgoing.targetActorId);
+          if (!target) throw new Error(`Evaluator targeted missing actor`);
+          const message = semanticId(
+            "actor-output",
+            actor.id,
+            messageId,
+            "message",
+            index,
+          );
+          setOwnRecordValue(world.envelopes, message, {
+            id: message,
+            targetActorId: target.id,
+            payload: outgoing.payload,
+            origin: {
+              kind: "ActorTurn",
+              turnHistory: turnHistoryId,
+              senderActorId: actor.id,
+            },
+          });
+          appendOwnArrayValue(target.inbox, message);
+          appendOwnArrayValue(outgoingMessageIds, message);
+        },
+      );
       const intentIds: IntentId[] = [];
-      result.delta.effectIntents.forEach((proposed, index) => {
+      ownArrayForEach(result.delta.effectIntents, (proposed, index) => {
         const intentId = semanticId(
           "actor-output",
           actor.id,
@@ -463,7 +488,14 @@ export function apply(input: SystemState, command: Command): ApplyResult {
           status: { kind: "Pending" },
         };
         setOwnRecordValue(world.intents, intentId, intent);
-        intentIds.push(intentId);
+        appendOwnArrayValue(intentIds, intentId);
+      });
+      const capabilitiesUsed: CapabilityId[] = [];
+      ownArrayForEach(result.delta.outgoingMessages, (message) => {
+        appendOwnArrayValue(capabilitiesUsed, message.capabilityUsed);
+      });
+      ownArrayForEach(result.delta.effectIntents, (intent) => {
+        appendOwnArrayValue(capabilitiesUsed, intent.capabilityUsed);
       });
       setOwnRecordValue(state.historyRecords, turnHistoryId, {
         id: turnHistoryId,
@@ -477,27 +509,20 @@ export function apply(input: SystemState, command: Command): ApplyResult {
           stateAfter: newStateId,
           outgoingMessageIds,
           intentIds,
-          capabilitiesUsed: [
-            ...new Set([
-              ...result.delta.outgoingMessages.map(
-                (message) => message.capabilityUsed,
-              ),
-              ...result.delta.effectIntents.map(
-                (intent) => intent.capabilityUsed,
-              ),
-            ]),
-          ],
+          capabilitiesUsed: uniqueOwnArray(capabilitiesUsed),
         },
       });
-      world.history.push(turnHistoryId);
+      appendOwnArrayValue(world.history, turnHistoryId);
       world.historyHead = turnHistoryId;
       world.logicalTime += 1;
-      return finish(state, [
-        turnHistoryId,
-        newStateId,
-        ...outgoingMessageIds,
-        ...intentIds,
-      ]);
+      return finish(
+        state,
+        concatOwnArrays(
+          [turnHistoryId, newStateId],
+          outgoingMessageIds,
+          intentIds,
+        ),
+      );
     }
 
     case "fork_world": {
@@ -526,12 +551,14 @@ export function apply(input: SystemState, command: Command): ApplyResult {
         enumerable: true,
         writable: false,
       });
-      for (const [id, capability] of Object.entries(child.capabilities)) {
+      ownArrayForEach(Object.entries(child.capabilities), (pair) => {
+        const id = ownArrayValue(pair, 0) as string;
+        const capability = ownArrayValue(pair, 1) as WorldCapability;
         setOwnRecordValue(child.capabilities, id, {
           ...capability,
           worldDomain: child.id,
         });
-      }
+      });
       setOwnRecordValue(state.historyRecords, forkHistory, {
         id: forkHistory,
         kind: "ForkWorld",
@@ -539,7 +566,7 @@ export function apply(input: SystemState, command: Command): ApplyResult {
         parent: source.historyHead,
         data: { sourceWorldId: source.id },
       });
-      child.history.push(forkHistory);
+      appendOwnArrayValue(child.history, forkHistory);
       child.historyHead = forkHistory;
       setOwnRecordValue(state.worlds, child.id, child);
       return finish(state, [forkHistory]);
@@ -633,7 +660,8 @@ export function apply(input: SystemState, command: Command): ApplyResult {
         return reject("ClaimOwnershipMismatch");
       }
       if (
-        state.evidence.some(
+        ownArraySome(
+          state.evidence,
           (entry) => entry.kind === "EffectOutcome" && entry.claimId === claimId,
         )
       ) {
@@ -647,7 +675,7 @@ export function apply(input: SystemState, command: Command): ApplyResult {
         outcome: command.outcome,
         detail: command.detail,
       };
-      state.evidence.push(evidence);
+      appendOwnArrayValue(state.evidence, evidence);
       const outcomeHistory = installHistory(
         state,
         world,
@@ -674,9 +702,9 @@ export function apply(input: SystemState, command: Command): ApplyResult {
         "operator-declaration",
         command.statement,
         command.detail,
-        state.evidence.length,
+        ownArrayLength(state.evidence),
       );
-      state.evidence.push({
+      appendOwnArrayValue(state.evidence, {
         id: evidenceId,
         kind: "OperatorDeclaration",
         statement: command.statement,

@@ -1,5 +1,10 @@
 import { semanticId } from "./canonical-hash.ts";
 import {
+  isArray,
+  ownArrayFind,
+  ownArrayIncludes,
+} from "./own-array.ts";
+import {
   hasOwnDataProperty,
   ownDataProperty,
 } from "./runtime-schema.ts";
@@ -59,7 +64,7 @@ type CounterMessage =
   | { readonly kind: "fault"; readonly message: string };
 
 function asCounterMessage(payload: JsonValue): CounterMessage | null {
-  if (payload === null || Array.isArray(payload) || typeof payload !== "object") return null;
+  if (payload === null || isArray(payload) || typeof payload !== "object") return null;
   const kind = ownDataProperty(payload, "kind");
   const amount = ownDataProperty(payload, "amount");
   if (kind === "increment" && typeof amount === "number") {
@@ -95,7 +100,7 @@ function asCounterMessage(payload: JsonValue): CounterMessage | null {
 }
 
 function counterValue(state: JsonValue): number {
-  if (state !== null && !Array.isArray(state) && typeof state === "object") {
+  if (state !== null && !isArray(state) && typeof state === "object") {
     const value = ownDataProperty(state, "counter");
     if (typeof value === "number") return value;
   }
@@ -121,8 +126,8 @@ function effectCapability(candidate: unknown): WorldCapability | null {
     typeof target !== "object" ||
     ownDataProperty(target, "kind") !== "EffectPort" ||
     typeof ownDataProperty(target, "domainId") !== "string" ||
-    !Array.isArray(rights) ||
-    !rights.includes("SubmitIntent") ||
+    !isArray(rights) ||
+    !ownArrayIncludes(rights, "SubmitIntent") ||
     typeof ownDataProperty(candidate, "id") !== "string"
   ) {
     return null;
@@ -142,8 +147,8 @@ function sendCapability(
     typeof target !== "object" ||
     ownDataProperty(target, "kind") !== "ActorEndpoint" ||
     ownDataProperty(target, "actorId") !== targetActorId ||
-    !Array.isArray(rights) ||
-    !rights.includes("Send") ||
+    !isArray(rights) ||
+    !ownArrayIncludes(rights, "Send") ||
     typeof ownDataProperty(candidate, "id") !== "string"
   ) {
     return null;
@@ -244,9 +249,14 @@ export function evaluateActor(
 
   if (message.kind === "emit") {
     const capabilityView = ownDataProperty(context, "capabilityView");
-    const capability = Array.isArray(capabilityView)
-      ? capabilityView.map(effectCapability).find((candidate) => candidate !== null)
-      : null;
+    const candidate = isArray(capabilityView)
+      ? ownArrayFind(
+          capabilityView,
+          (item) => effectCapability(item) !== null,
+        )
+      : undefined;
+    const capability =
+      candidate === undefined ? null : effectCapability(candidate);
     if (!capability || capability.target.kind !== "EffectPort") {
       return {
         kind: "Fault",
@@ -273,11 +283,16 @@ export function evaluateActor(
   }
 
   const capabilityView = ownDataProperty(context, "capabilityView");
-  const capability = Array.isArray(capabilityView)
-    ? capabilityView
-        .map((candidate) => sendCapability(candidate, message.targetActorId))
-        .find((candidate) => candidate !== null)
-    : null;
+  const candidate = isArray(capabilityView)
+    ? ownArrayFind(
+        capabilityView,
+        (item) => sendCapability(item, message.targetActorId) !== null,
+      )
+    : undefined;
+  const capability =
+    candidate === undefined
+      ? null
+      : sendCapability(candidate, message.targetActorId);
   if (!capability) {
     return {
       kind: "Fault",

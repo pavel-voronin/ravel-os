@@ -6,6 +6,11 @@ import {
 import type { Command } from "../model/commands.ts";
 import { explainIntent, type IntentExplanation } from "../model/explain.ts";
 import {
+  appendOwnArrayValue,
+  ownArrayLength,
+  ownArrayValue,
+} from "../model/own-array.ts";
+import {
   emptySystemState,
   type ActorDefinition,
   type JsonValue,
@@ -88,7 +93,7 @@ export function runDemoScenario(): DemoReport {
     observationId: "request-001",
     actorId: "notifier",
   }).state;
-  steps.push({
+  appendOwnArrayValue(steps, {
     number: 1,
     title: "One reversible world receives a request",
     explanation:
@@ -126,12 +131,16 @@ export function runDemoScenario(): DemoReport {
   if (!branchA || !branchB) throw new Error("Demo branches are missing");
   const executionHashA = executionStateHash(branchA);
   const executionHashB = executionStateHash(branchB);
-  const intentId = Object.keys(branchA.intents)[0];
+  const intentIds = Object.keys(branchA.intents);
+  const intentId =
+    ownArrayLength(intentIds) === 0
+      ? undefined
+      : ownArrayValue(intentIds, 0);
   if (!intentId || !branchB.intents[intentId]) {
     throw new Error("Equivalent demo intents were not created");
   }
   const equivalentBeforeMaterialization = executionHashA === executionHashB;
-  steps.push({
+  appendOwnArrayValue(steps, {
     number: 2,
     title: "The world is forked and both branches compute independently",
     explanation:
@@ -159,7 +168,7 @@ export function runDemoScenario(): DemoReport {
   if (staleAttempt.kind !== "Rejected") {
     throw new Error("The stale branch unexpectedly claimed the frontier");
   }
-  steps.push({
+  appendOwnArrayValue(steps, {
     number: 3,
     title: "Only one branch can extend the external commitment line",
     explanation:
@@ -186,7 +195,7 @@ export function runDemoScenario(): DemoReport {
       receipt: "demo-receipt-001",
     },
   }).state;
-  steps.push({
+  appendOwnArrayValue(steps, {
     number: 4,
     title: "The winning intent crosses the boundary in a controlled order",
     explanation:
@@ -199,7 +208,7 @@ export function runDemoScenario(): DemoReport {
   });
 
   const explanation = explainIntent(state, "branch-a", intentId);
-  steps.push({
+  appendOwnArrayValue(steps, {
     number: 5,
     title: "The system can explain why the effect exists",
     explanation:
@@ -208,7 +217,12 @@ export function runDemoScenario(): DemoReport {
       fact("Actor", explanation.actorId),
       fact("Observation", explanation.observationId),
       fact("Observation source", explanation.observationSource),
-      fact("Capability rights", explanation.capabilities[0]?.rights ?? []),
+      fact(
+        "Capability rights",
+        ownArrayLength(explanation.capabilities) === 0
+          ? []
+          : ownArrayValue(explanation.capabilities, 0).rights,
+      ),
       fact("Claim position", explanation.claim?.position ?? null),
       fact("Recorded outcome", explanation.outcome?.kind ?? null),
     ],

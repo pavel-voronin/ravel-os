@@ -1,5 +1,15 @@
 import { canonicalize, InvalidJsonValue } from "./canonical-hash.ts";
 import type { Command } from "./commands.ts";
+import {
+  isArray,
+  ownArrayEvery,
+  ownArrayForEach,
+  ownArrayIncludes,
+  ownArrayJoin,
+  ownArrayMap,
+  ownArrayValue,
+  sortOwnArray,
+} from "./own-array.ts";
 import type {
   ActorDefinition,
   SystemState,
@@ -74,7 +84,7 @@ function assertCanonicalJson(value: unknown, path: string): void {
 
 function objectValue(value: unknown, path: string): JsonObject {
   schema(
-    value !== null && typeof value === "object" && !Array.isArray(value),
+    value !== null && typeof value === "object" && !isArray(value),
     path,
     "expected object",
   );
@@ -96,13 +106,22 @@ function exactKeys(
   expected: readonly string[],
   path: string,
 ): void {
-  const actual = Object.keys(object).sort();
-  const wanted = [...expected].sort();
+  const actual = Object.keys(object);
+  const wanted = ownArrayMap(expected, (key) => key);
+  sortOwnArray(actual, (left, right) =>
+    left < right ? -1 : left > right ? 1 : 0,
+  );
+  sortOwnArray(wanted, (left, right) =>
+    left < right ? -1 : left > right ? 1 : 0,
+  );
   schema(
     actual.length === wanted.length &&
-      actual.every((key, index) => key === wanted[index]),
+      ownArrayEvery(
+        actual,
+        (key, index) => key === ownArrayValue(wanted, index),
+      ),
     path,
-    `expected keys [${wanted.join(", ")}], got [${actual.join(", ")}]`,
+    `expected keys [${ownArrayJoin(wanted, ", ")}], got [${ownArrayJoin(actual, ", ")}]`,
   );
 }
 
@@ -126,12 +145,12 @@ function naturalNumber(value: unknown, path: string): number {
 }
 
 function arrayValue(value: unknown, path: string): readonly unknown[] {
-  schema(Array.isArray(value), path, "expected array");
+  schema(isArray(value), path, "expected array");
   return value;
 }
 
 function stringArray(value: unknown, path: string): readonly string[] {
-  return arrayValue(value, path).map((item, index) =>
+  return ownArrayMap(arrayValue(value, path), (item, index) =>
     stringValue(item, `${path}[${index}]`),
   );
 }
@@ -142,9 +161,9 @@ function oneOf<T extends string>(
   path: string,
 ): T {
   schema(
-    typeof value === "string" && allowed.includes(value as T),
+    typeof value === "string" && ownArrayIncludes(allowed, value as T),
     path,
-    `expected one of ${allowed.join(", ")}`,
+    `expected one of ${ownArrayJoin(allowed, ", ")}`,
   );
   return value as T;
 }
@@ -155,9 +174,11 @@ function recordValues(
   validate: (entry: unknown, entryPath: string, key: string) => void,
 ): void {
   const object = objectValue(value, path);
-  for (const [key, entry] of Object.entries(object)) {
+  ownArrayForEach(Object.entries(object), (pair) => {
+    const key = ownArrayValue(pair, 0) as string;
+    const entry = ownArrayValue(pair, 1);
     validate(entry, `${path}.${key}`, key);
-  }
+  });
 }
 
 function assertActorDefinition(value: unknown, path: string): void {
@@ -238,7 +259,8 @@ function assertActor(value: unknown, path: string, key: string): void {
   oneOf(member(object, "status", path), ["Runnable", "Faulted"], `${path}.status`);
   assertActorState(member(object, "state", path), `${path}.state`);
   stringArray(member(object, "inbox", path), `${path}.inbox`);
-  arrayValue(member(object, "deadLetters", path), `${path}.deadLetters`).forEach(
+  ownArrayForEach(
+    arrayValue(member(object, "deadLetters", path), `${path}.deadLetters`),
     (entry, index) => assertDeadLetter(entry, `${path}.deadLetters[${index}]`),
   );
   stringArray(member(object, "capabilityIds", path), `${path}.capabilityIds`);
@@ -319,7 +341,8 @@ function assertCapability(value: unknown, path: string, key: string): void {
   stringValue(member(object, "worldDomain", path), `${path}.worldDomain`);
   stringValue(member(object, "holderActorId", path), `${path}.holderActorId`);
   assertCapabilityTarget(member(object, "target", path), `${path}.target`);
-  stringArray(member(object, "rights", path), `${path}.rights`).forEach(
+  ownArrayForEach(
+    stringArray(member(object, "rights", path), `${path}.rights`),
     (right, index) =>
       oneOf(right, ["SubmitIntent", "Send"], `${path}.rights[${index}]`),
   );
@@ -565,7 +588,8 @@ export function assertSystemStateShape(
     assertObservation,
   );
   recordValues(member(object, "claims", "$"), "$.claims", assertClaim);
-  arrayValue(member(object, "evidence", "$"), "$.evidence").forEach(
+  ownArrayForEach(
+    arrayValue(member(object, "evidence", "$"), "$.evidence"),
     (entry, index) => assertEvidence(entry, `$.evidence[${index}]`),
   );
   recordValues(
@@ -596,7 +620,7 @@ export function ownCommandKind(value: unknown): string | undefined {
 export function isKnownCommandKind(
   value: string,
 ): value is Command["kind"] {
-  return commandKinds.includes(value as Command["kind"]);
+  return ownArrayIncludes(commandKinds, value as Command["kind"]);
 }
 
 export function assertCommandShape(value: unknown): asserts value is Command {

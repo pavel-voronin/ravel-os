@@ -2,6 +2,7 @@ import {
   executionStateHash,
   worldHeadHash,
 } from "../model/canonical-hash.ts";
+import { ownArrayMap } from "../model/own-array.ts";
 import { runDemoScenario } from "./scenario.ts";
 
 const report = runDemoScenario();
@@ -25,7 +26,7 @@ const projection = {
     branchBHead: worldHeadHash(report.finalState, "branch-b"),
   },
   proof: report.proof,
-  trace: report.steps.map((step) => ({
+  trace: ownArrayMap(report.steps, (step) => ({
     number: step.number,
     title: step.title,
     facts: step.facts,

@@ -13,6 +13,11 @@ import type {
   WorldId,
 } from "./state.ts";
 import {
+  isArray,
+  ownArrayFind,
+  ownArrayMap,
+} from "./own-array.ts";
+import {
   ownDataProperty,
   ownRecordValue,
 } from "./runtime-schema.ts";
@@ -49,7 +54,7 @@ export interface IntentExplanation {
 }
 
 function objectValue(value: JsonValue): Record<string, JsonValue> {
-  if (value === null || Array.isArray(value) || typeof value !== "object") {
+  if (value === null || isArray(value) || typeof value !== "object") {
     throw new Error("Expected an object in provenance record");
   }
   return value as Record<string, JsonValue>;
@@ -65,8 +70,10 @@ function stringValue(value: JsonValue | undefined, field: string): string {
 function capabilityIds(record: HistoryRecord): readonly CapabilityId[] {
   const data = objectValue(record.data);
   const ids = ownDataProperty(data, "capabilitiesUsed");
-  if (!Array.isArray(ids)) return [];
-  return ids.map((id) => stringValue(id, "capabilitiesUsed[]"));
+  if (!isArray(ids)) return [];
+  return ownArrayMap(ids, (id) =>
+    stringValue(id as JsonValue, "capabilitiesUsed[]"),
+  );
 }
 
 function claimForIntent(
@@ -90,7 +97,7 @@ function effectEvidence(
   }
   const evidenceId = intent.status.evidenceId;
   return (
-    state.evidence.find((entry) => entry.id === evidenceId) ?? null
+    ownArrayFind(state.evidence, (entry) => entry.id === evidenceId) ?? null
   );
 }
 
@@ -141,7 +148,7 @@ export function explainIntent(
       )?.source ?? null;
   }
 
-  const capabilities = capabilityIds(turn).map((id) => {
+  const capabilities = ownArrayMap(capabilityIds(turn), (id) => {
     const capability = ownRecordValue(world.capabilities, id);
     if (!capability) throw new Error(`Missing used capability: ${id}`);
     return logicalCapability(capability);

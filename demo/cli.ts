@@ -1,3 +1,4 @@
+import { ownArrayForEach } from "../model/own-array.ts";
 import { runDemoScenario } from "./scenario.ts";
 
 const report = runDemoScenario();
@@ -6,14 +7,14 @@ console.log(`\n${report.title}`);
 console.log("=".repeat(report.title.length));
 console.log(`\nScope: ${report.scopeNotice}\n`);
 
-for (const step of report.steps) {
+ownArrayForEach(report.steps, (step) => {
   console.log(`${step.number}. ${step.title}`);
   console.log(`   ${step.explanation}`);
-  for (const fact of step.facts) {
+  ownArrayForEach(step.facts, (fact) => {
     console.log(`   ✓ ${fact}`);
-  }
+  });
   console.log();
-}
+});
 
 console.log("What this run proved");
 console.log("--------------------");

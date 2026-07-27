@@ -1,4 +1,13 @@
 import { canonicalize } from "../model/canonical-hash.ts";
+import {
+  appendOwnArrayValue,
+  ownArrayLength,
+  ownArrayValue,
+} from "../model/own-array.ts";
+import {
+  ownRecordValue,
+  setOwnRecordValue,
+} from "../model/runtime-schema.ts";
 import type { SystemState } from "../model/state.ts";
 import { recover } from "./recovery.ts";
 import { crashStorage, executeStorageStep } from "./storage-machine.ts";
@@ -31,10 +40,17 @@ export function explorePlanCrashes(
   const after = canonicalize(plan.after);
   const cases: CrashCase[] = [];
 
-  for (let crashAfterSteps = 0; crashAfterSteps <= plan.steps.length; crashAfterSteps++) {
+  for (
+    let crashAfterSteps = 0;
+    crashAfterSteps <= ownArrayLength(plan.steps);
+    crashAfterSteps += 1
+  ) {
     let storage = structuredClone(initial);
-    for (const step of plan.steps.slice(0, crashAfterSteps)) {
-      storage = executeStorageStep(storage, step);
+    for (let stepIndex = 0; stepIndex < crashAfterSteps; stepIndex += 1) {
+      storage = executeStorageStep(
+        storage,
+        ownArrayValue(plan.steps, stepIndex),
+      );
     }
     const recovered = recover(crashStorage(storage));
     const serialized = canonicalize(recovered);
@@ -43,7 +59,7 @@ export function explorePlanCrashes(
         `Refinement violation after ${crashAfterSteps} storage steps`,
       );
     }
-    cases.push({
+    appendOwnArrayValue(cases, {
       crashAfterSteps,
       recovered,
       outcome: serialized === before ? "Before" : "After",
@@ -59,10 +75,16 @@ export function constructNaiveSplitClaimState(
   domainId: string,
 ): SystemState {
   const hybrid = structuredClone(before);
-  const afterDomain = after.externalDomains[domainId];
+  const afterDomain = ownRecordValue(after.externalDomains, domainId);
   if (!afterDomain) throw new Error(`Missing after-domain ${domainId}`);
-  hybrid.externalDomains[domainId] = structuredClone(afterDomain);
+  setOwnRecordValue(
+    hybrid.externalDomains,
+    domainId,
+    structuredClone(afterDomain),
+  );
   // The world, intent, and claims intentionally remain from `before`.
-  if (!hybrid.worlds[worldId]) throw new Error(`Missing before-world ${worldId}`);
+  if (!ownRecordValue(hybrid.worlds, worldId)) {
+    throw new Error(`Missing before-world ${worldId}`);
+  }
   return hybrid;
 }

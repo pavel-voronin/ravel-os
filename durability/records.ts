@@ -1,5 +1,12 @@
 import { semanticId } from "../model/canonical-hash.ts";
 import {
+  isArray,
+  ownArrayEvery,
+  ownArrayMap,
+  ownArrayValue,
+  sortOwnArray,
+} from "../model/own-array.ts";
+import {
   assertSystemStateShape,
   hasOwnDataProperty,
   ownDataProperty,
@@ -37,11 +44,20 @@ export function headChecksum(
 }
 
 function hasExactOwnKeys(value: object, expected: readonly string[]): boolean {
-  const keys = Object.keys(value).sort();
-  const wanted = [...expected].sort();
+  const keys = Object.keys(value);
+  const wanted = ownArrayMap(expected, (key) => key);
+  sortOwnArray(keys, (left, right) =>
+    left < right ? -1 : left > right ? 1 : 0,
+  );
+  sortOwnArray(wanted, (left, right) =>
+    left < right ? -1 : left > right ? 1 : 0,
+  );
   return (
     keys.length === wanted.length &&
-    keys.every((key, index) => key === wanted[index])
+    ownArrayEvery(
+      keys,
+      (key, index) => key === ownArrayValue(wanted, index),
+    )
   );
 }
 
@@ -57,7 +73,7 @@ export function isValidHead(head: unknown): head is HeadSlot {
   if (
     head === null ||
     typeof head !== "object" ||
-    Array.isArray(head) ||
+    isArray(head) ||
     !hasExactOwnKeys(head, ["slot", "generation", "rootHash", "checksum"])
   ) {
     return false;
@@ -90,7 +106,7 @@ export function isSystemRootRecord(
   if (
     value === null ||
     typeof value !== "object" ||
-    Array.isArray(value) ||
+    isArray(value) ||
     !hasExactOwnKeys(value, ["hash", "state"]) ||
     !hasOwnDataProperty(value, "hash") ||
     !hasOwnDataProperty(value, "state")

@@ -2,6 +2,14 @@ import { hashValue } from "./canonical-hash.ts";
 import { apply, type Rejected } from "./apply.ts";
 import type { Command } from "./commands.ts";
 import { assertSystemInvariants } from "./invariants.ts";
+import {
+  appendOwnArrayValue,
+  concatOwnArrays,
+  ownArrayForEach,
+  ownArrayLength,
+  ownArrayMap,
+  removeFirstOwnArrayValue,
+} from "./own-array.ts";
 import type { SystemState } from "./state.ts";
 
 export interface ExploredState {
@@ -32,40 +40,40 @@ export function explore(
   assertSystemInvariants(initial);
   const visited: ExploredState[] = [{ state: initial, trace: [] }];
   const rejections: Exploration["rejections"][number][] = [];
-  const queue: ExploredState[] = [...visited];
+  const queue = ownArrayMap(visited, (entry) => entry);
   const seen = new Set([hashValue(initial)]);
   let exploredTransitions = 0;
   let deduplicatedStates = 0;
 
-  while (queue.length > 0) {
-    const current = queue.shift();
+  while (ownArrayLength(queue) > 0) {
+    const current = removeFirstOwnArrayValue(queue);
     if (!current) break;
-    if (current.trace.length >= maxDepth) continue;
-    for (const command of commandsFor(current.state, current.trace)) {
+    if (ownArrayLength(current.trace) >= maxDepth) continue;
+    ownArrayForEach(commandsFor(current.state, current.trace), (command) => {
       exploredTransitions += 1;
       const result = apply(current.state, command);
       if (result.kind === "Rejected") {
-        rejections.push({
+        appendOwnArrayValue(rejections, {
           trace: current.trace,
           command,
           rejection: result,
         });
-        continue;
+        return;
       }
       assertSystemInvariants(result.state);
       const key = hashValue(result.state);
       if (seen.has(key)) {
         deduplicatedStates += 1;
-        continue;
+        return;
       }
       seen.add(key);
       const next: ExploredState = {
         state: result.state,
-        trace: [...current.trace, command],
+        trace: concatOwnArrays(current.trace, [command]),
       };
-      visited.push(next);
-      queue.push(next);
-    }
+      appendOwnArrayValue(visited, next);
+      appendOwnArrayValue(queue, next);
+    });
   }
 
   return {
@@ -73,7 +81,7 @@ export function explore(
     rejections,
     stats: {
       exploredTransitions,
-      rejectedTransitions: rejections.length,
+      rejectedTransitions: ownArrayLength(rejections),
       deduplicatedStates,
       invariantViolations: 0,
     },
