@@ -2,6 +2,8 @@
 
 Status: IMPLEMENTED AND BUILDER-VERIFIED; M1 remains IN PROGRESS.
 
+Tested source commit: `6ec276596f81d1df09fe261876e7cbf8651c1c39`.
+
 ## Human-readable result
 
 One command opens a browser experiment that does not require kernel,
@@ -56,6 +58,19 @@ It checks:
 
 The ordinary Rust workspace tests independently check fork isolation,
 single-frontier claiming, and post-claim ownership.
+
+Commands executed on the source candidate:
+
+| Command | Result |
+| --- | --- |
+| `npm run gate:m1:wasm` | PASS: 3 Node/WASM checks and 3 Rust adapter checks |
+| `npm run verify` | PASS: 44 TypeScript/Node checks and 9 Rust checks |
+| `cargo clippy --workspace --all-targets -- -D warnings` | PASS |
+| `npm run gate:v0a` | SELF-GATE PASS at the exact clean source commit |
+
+The V0A result demonstrates regression safety for the existing builder gate.
+It is not a fresh independent audit and does not grant the deferred
+`V0A-HARDENED` label.
 
 ## Manual browser verification
 
