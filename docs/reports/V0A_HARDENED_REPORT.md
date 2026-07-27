@@ -2,6 +2,11 @@
 
 Status: **SELF-GATE PASS**
 
+> Historical builder evidence for source candidate `7b0b089`. Independent
+> re-review 3 later returned FAIL. Its concrete findings were repaired under
+> ADR 0006–0008; by project-owner direction, another V0A re-review is deferred
+> and M1 progress no longer implies the V0A-HARDENED label.
+
 ## Identity
 
 - Tested source candidate:

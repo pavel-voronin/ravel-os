@@ -17,9 +17,9 @@ durable root is validated at runtime as canonical JSON:
 
 The model rejects non-finite numbers, `undefined`, bigint, symbol, function,
 sparse arrays, cycles, accessors, non-enumerable members, array side
-properties, and non-plain prototypes. Rejection happens before semantic state
-changes. Canonical object keys are sorted; no non-JSON value is silently
-coerced to `null` or omitted.
+properties, non-plain prototypes, and JavaScript Proxy objects. Rejection
+happens before semantic state changes. Canonical object keys are sorted; no
+non-JSON value is silently coerced to `null` or omitted.
 
 Only own enumerable data properties are semantic fields. Inherited properties
 are never command discriminants, actor-message fields, record-map entries, or
@@ -27,6 +27,10 @@ runtime operands. Arrays are traversed by their own length/index descriptors;
 inherited `Symbol.iterator`, `map`, `includes`, `find`, `every`, `forEach`, and
 similar helpers are not semantic inputs. Changing an object or array prototype
 therefore cannot change the meaning of byte-identical canonical JSON.
+
+Canonical traversal produces a plain descriptor-derived snapshot. Command
+dispatch and actor evaluation consume that snapshot rather than re-reading the
+caller's original object.
 
 ## System
 
@@ -52,6 +56,11 @@ embedded record identifier; nested variants have exact discriminants and
 fields; and counters, logical time, generations, and frontier positions are
 non-negative safe integers. A canonical JSON object with a different shape is
 not a `SystemState`.
+
+Reference sequences are sets with stable order: an actor inbox, a world's
+history, and an actor's capability identifier list cannot contain duplicate
+identifiers. A state-version identifier cannot equal its own `previous`
+identifier.
 
 ## World-local state
 

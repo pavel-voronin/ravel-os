@@ -66,6 +66,13 @@ Audit history:
   reject generation exhaustion before planning, validate `BufferHead`, extend
   mutants/explorer/refinement evidence, run a new clean self-gate, and receive
   another fresh independent re-review.
+- The third re-review of source candidate `7b0b089` (with evidence-only child
+  `7e65d66`) returned `ADVERSARIAL RE-REVIEW FAIL`: Proxy descriptors crossed
+  canonical ingress, duplicate identifier arrays survived recovery, and
+  maximum semantic counters made `apply` throw.
+- Those three concrete defect classes are repaired before M1. By explicit
+  project-owner direction, further V0A adversarial review is deferred; this
+  permits implementation progress but does not grant the V0A-HARDENED label.
 - A later self-gate does not erase or relabel the failed audit.
 
 The machine-readable result is written to:
@@ -76,8 +83,9 @@ gate-results/V0A_HARDENED.json
 
 ## M1 — Portable deterministic runtime
 
-Entry: the repaired V0A-HARDENED self-gate and fresh adversarial re-review have
-no unresolved blocker.
+Entry: every concrete blocker reported through the third re-review passes
+builder verification. Independent V0A-HARDENED clearance is deferred by
+project-owner direction and remains distinct from M1 implementation progress.
 
 Exit:
 

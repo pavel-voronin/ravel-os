@@ -33,6 +33,11 @@ Array-valued operands and evaluator inputs are read only through their own
 inherited array methods do not participate in validation, traversal,
 membership, authorization, or transition construction.
 
+Canonical validation also produces the trusted snapshot used by dispatch and
+evaluation. Proxy objects and other executable descriptor sources are outside
+the command and evaluator domain. An invariant-invalid input `SystemState` is
+rejected rather than executed or normalized.
+
 Storage writes, flushes, crashes, and recovery are deliberately absent. They
 belong to the refinement model described in `STORAGE_MODEL.md`.
 
@@ -43,6 +48,9 @@ receives a complete deterministic `TurnContext`. The public command contains
 no fuel parameter. V0A's trusted sequencer supplies the fixed, versioned fuel
 policy; an attempted per-turn caller override is rejected without state
 change.
+
+If `World.logicalTime` is `Number.MAX_SAFE_INTEGER`, `step_actor` returns
+`LogicalTimeExhausted` before invoking the evaluator or consuming an envelope.
 
 On success, one commit:
 
@@ -77,6 +85,9 @@ Preconditions:
 One logical transition creates the claim, reserves position
 `expectedFrontier + 1`, advances both cursors, changes the intent to
 `Reserved`, and records history.
+
+If the matching frontier is already `Number.MAX_SAFE_INTEGER`, the transition
+returns `FrontierExhausted` without constructing a claim.
 
 ## `fork_world`
 

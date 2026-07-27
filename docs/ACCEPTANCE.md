@@ -40,10 +40,18 @@ V0A-HARDENED is accepted only when `npm run gate:v0a`:
 15. rejects invalid publication states and ignores malformed heads plus
     schema-invalid or invariant-invalid recovery roots;
 16. rejects maximum-safe-generation exhaustion before constructing storage
-    steps and refuses any invalid `BufferHead`.
+    steps and refuses any invalid `BufferHead`;
+17. rejects Proxy-backed commands and evaluator contexts before descriptor
+    traps, using one descriptor-derived snapshot for semantics;
+18. rejects duplicate semantic reference sequences and self-referential state
+    lineage at execution, publication, and recovery boundaries;
+19. returns state-preserving `FrontierExhausted` and `LogicalTimeExhausted`
+    results instead of throwing at maximum safe counters.
 
-The successful self-gate must be followed by a fresh adversarial review before
-M1 expansion resumes.
+An independent PASS remains required before labeling a candidate
+V0A-HARDENED. Project-owner direction permits M1 implementation to begin after
+the concrete reported blockers pass builder verification; this does not
+retroactively relabel any independent FAIL or weaken the release invariants.
 
 ## Portable runtime
 

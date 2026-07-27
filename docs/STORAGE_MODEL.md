@@ -38,6 +38,8 @@ cursor in one logical transition.
   `SystemState` runtime schema, runs all logical invariants, and ignores roots
   that are non-JSON, malformed, invariant-invalid, missing, corrupt, or
   mismatched.
+- Duplicate inbox, history, capability-reference, or self-lineage structures
+  are invalid roots; recovery never deduplicates or normalizes them.
 - Records unreachable from the recovered head are garbage.
 - An external adapter is called only after durable `DispatchStarted`.
 
