@@ -107,7 +107,7 @@ audit.
 
 The M1 portable runtime passed its clean builder self-gate at source commit
 `7fb3b77893e47c840163d40c091733e1b586170b`. M2 implements the next promised
-boundary: source commit `91f37b6dec810d4c3303a19ed950aedd8226816d`
+boundary: source commit `0cebdc8622c7aaacc4699ce1be269c165cba6bfb`
 passed its clean builder self-gate with user module bytes executing under a
 deterministic interpreter, no host imports, and a fixed trusted policy. The
 next implementation milestone is the bootable RISC-V nucleus: QEMU `virt`,

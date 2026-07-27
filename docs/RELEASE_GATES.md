@@ -160,7 +160,7 @@ evidence and does not relabel the deferred V0A audit.
 
 Candidate history:
 
-- Source commit `91f37b6dec810d4c3303a19ed950aedd8226816d`
+- Source commit `0cebdc8622c7aaacc4699ce1be269c165cba6bfb`
   completed a clean `SELF-GATE PASS`. The exact machine-readable result is
   preserved separately from the source commit.
 

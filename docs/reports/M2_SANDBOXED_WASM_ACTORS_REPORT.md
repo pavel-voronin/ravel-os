@@ -4,7 +4,7 @@ Status: SELF-GATE PASS.
 
 ## Identity
 
-- Tested source commit: `91f37b6dec810d4c3303a19ed950aedd8226816d`
+- Tested source commit: `0cebdc8622c7aaacc4699ce1be269c165cba6bfb`
 - Date and timezone: 2026-07-28, Asia/Makassar
 - Builder: primary development agent
 - Independent audit: not performed
@@ -55,6 +55,8 @@ machine-readable result separately.
 
 The deterministic host transcript SHA-256 was
 `671a952359ad3d26bbc53f5d856c9acab0244698cd8f5d3a01e675cc0ee19f5f`.
+Every Cargo invocation used the committed lock file, and the source tree
+remained unchanged throughout the gate commands.
 
 ## Implemented boundary
 

@@ -104,7 +104,7 @@ capability denial, unavailable clock-import denial, and deterministic
 `OutOfFuel`. The browser accepts actual uploaded module bytes; JavaScript does
 not reimplement sandbox semantics. Clean self-gate evidence is recorded by
 `npm run gate:m2`; source commit
-`91f37b6dec810d4c3303a19ed950aedd8226816d` returned `SELF-GATE PASS`. It is
+`0cebdc8622c7aaacc4699ce1be269c165cba6bfb` returned `SELF-GATE PASS`. It is
 builder evidence, not independent implementation agreement or global proof.
 
 ## M3 — Bootable RISC-V nucleus
