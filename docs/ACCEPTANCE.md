@@ -155,6 +155,23 @@ retroactively relabel any independent FAIL or weaken the release invariants.
 - A read-only capability cannot write, and the denial is visible and tested.
 - The memory-resident WorldFS preview is not described as reboot-durable.
 
+### X2 durable WorldFS on QEMU
+
+- One reserved raw region lies outside the FAT32 boot volume.
+- Canonical snapshot decoding rejects corrupt, duplicate, oversized, trailing,
+  or root-hash-inconsistent images.
+- Payload and head publication remain separate storage microsteps.
+- Every modeled publication crash prefix recovers exactly the old or new root.
+- A corrupt newer head falls back to the previous valid generation.
+- The x86 kernel negotiates a flush-capable virtio-blk PCI device and drives
+  the same publication plan through actual sector requests.
+- Three separate QEMU processes publish, recover/update, and recover again
+  using one image, crossing BIOS to UEFI on the final boot.
+- The interactive shell's `sync` and `status` commands are keyboard-driven and
+  tested.
+- The result is limited to the QEMU virtio profile; physical USB/SATA/NVMe
+  persistence is not claimed.
+
 ### Extension completion
 
 - An interrupt-driven keyboard and framebuffer console support an interactive

@@ -43,9 +43,8 @@ without mutable global path authority.
 
 ## Deliberate non-claims
 
-The kernel integration at X1 is memory-resident. It demonstrates immutable
-content, copy-on-write roots, snapshot isolation, bounds, and capability
-attenuation, but it does not yet survive reboot.
+The kernel integration at X1 began memory-resident. X2 connects it to an
+explicit block capability without changing logical write semantics.
 
 The portable X2 durability core is now implemented below the driver boundary:
 
@@ -61,13 +60,17 @@ The portable X2 durability core is now implemented below the driver boundary:
 - all 20 crash prefixes around a second publication recover exactly the old or
   new root, and a corrupt newer head falls back to its valid predecessor.
 
-This is executable storage-model evidence, not yet x86 device evidence.
+The same plan now runs through the x86 legacy virtio-blk driver. The shell
+`sync` command publishes its current root, and boot recovery reconstructs the
+highest valid root. Three separate QEMU processes demonstrate generation 1,
+generation 2, and exact generation-2 recovery.
 
-It must not be described as durable on x86 until the remaining milestone work:
+The x86 durability claim is bounded:
 
-- flushes through an x86 block driver;
-- passes multi-boot recovery checks against that emulated device;
-- recovers exactly the previous or new logical root, never a mixture.
+- QEMU transitional virtio PCI only;
+- 40 fixed sectors in the raw tail of the 128 MiB image;
+- at most the declared WorldFS object, path, root, and payload bounds;
+- no physical USB, AHCI, or NVMe block path yet.
 
 The FAT32 partition in the x86 image remains bootloader media and is not
 mounted or trusted as WorldFS.

@@ -8,6 +8,7 @@ const MAX_SNAPSHOTS: usize = 12;
 pub enum Action {
     Continue,
     Clear,
+    Sync,
     Shutdown,
 }
 
@@ -16,6 +17,7 @@ pub struct Shell {
     current: Capability,
     snapshots: [Option<Capability>; MAX_SNAPSHOTS],
     snapshot_count: usize,
+    publication_generation: u64,
 }
 
 impl Shell {
@@ -41,7 +43,38 @@ impl Shell {
             current,
             snapshots: [None; MAX_SNAPSHOTS],
             snapshot_count: 0,
+            publication_generation: 0,
         }
+    }
+
+    pub fn from_recovered(
+        filesystem: WorldFs,
+        current: Capability,
+        publication_generation: u64,
+    ) -> Self {
+        Self {
+            filesystem,
+            current,
+            snapshots: [None; MAX_SNAPSHOTS],
+            snapshot_count: 0,
+            publication_generation,
+        }
+    }
+
+    pub const fn filesystem(&self) -> &WorldFs {
+        &self.filesystem
+    }
+
+    pub const fn current(&self) -> Capability {
+        self.current
+    }
+
+    pub const fn publication_generation(&self) -> u64 {
+        self.publication_generation
+    }
+
+    pub fn mark_published(&mut self, generation: u64) {
+        self.publication_generation = generation;
     }
 
     pub fn banner(&self, output: &mut impl Write) {
@@ -49,9 +82,10 @@ impl Shell {
         let _ = writeln!(output, "RWM capability shell");
         let _ = writeln!(
             output,
-            "WorldFS root {} generation {} (memory-resident preview)",
+            "WorldFS root {} logical generation {}; disk publication {}",
             self.current.root().0,
-            self.filesystem.generation(self.current).unwrap_or(0)
+            self.filesystem.generation(self.current).unwrap_or(0),
+            self.publication_generation
         );
         let _ = writeln!(output, "Type help. Paths alone never grant authority.");
     }
@@ -98,6 +132,16 @@ impl Shell {
                     rights.contains(Rights::WRITE)
                 );
             }
+            b"status" => {
+                let _ = writeln!(
+                    output,
+                    "logical root {} generation {}; durable publication {}",
+                    self.current.root().0,
+                    self.filesystem.generation(self.current).unwrap_or(0),
+                    self.publication_generation
+                );
+            }
+            b"sync" => return Action::Sync,
             b"clear" => return Action::Clear,
             b"shutdown" => return Action::Shutdown,
             _ => {
@@ -155,6 +199,7 @@ impl Shell {
             output,
             "cap/readonly     show or irreversibly attenuate rights"
         );
+        let _ = writeln!(output, "status/sync      show or publish the durable root");
         let _ = writeln!(output, "clear/shutdown   clear console or halt QEMU");
     }
 

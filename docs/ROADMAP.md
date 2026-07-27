@@ -279,6 +279,13 @@ and non-amplifying rights. `npm run gate:x1:x86` proves self-test and actual
 injected-key paths under both firmware modes. Durable x86 block publication is
 the X2 entry condition, not an X1 claim.
 
+Current X2 result: a flush-capable legacy virtio-blk PCI driver publishes
+canonical WorldFS snapshots into an image tail reserved outside FAT32. The
+shell exposes `sync` and recovers the highest valid head on boot. The gate
+combines bounded crash-prefix refinement with three separate QEMU processes
+sharing one disk, ending with UEFI recovery of the generation written under
+BIOS. Physical USB/SATA/NVMe persistence remains explicitly outside X2.
+
 ## Delivery discipline
 
 Each milestone follows the same order:

@@ -42,6 +42,7 @@
     "gate:m7": "node --experimental-strip-types gate/m7.ts",
     "gate:x0:x86": "npm run x86:image && node --experimental-strip-types platform/x86_64/test-image.ts",
     "gate:x1:x86": "npm run x86:image && node --experimental-strip-types platform/x86_64/test-image.ts",
+    "gate:x2:x86": "npm run x86:image && node --experimental-strip-types platform/x86_64/test-image.ts",
     "mutation:v0a": "node --experimental-strip-types gate/mutation-v0a.ts",
     "refinement:v0a": "node --experimental-strip-types gate/refinement-v0a.ts",
     "test": "node --test --experimental-strip-types tests/*.test.ts",

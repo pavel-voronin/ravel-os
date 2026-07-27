@@ -13,6 +13,7 @@ mod kernel {
     mod keyboard;
     mod limine;
     mod shell;
+    mod virtio_block;
 
     use self::{
         console::FramebufferConsole,
@@ -22,12 +23,17 @@ mod kernel {
             HhdmRequest, RequestsEndMarker, RequestsStartMarker, StackSizeRequest,
         },
         shell::{Action, Shell},
+        virtio_block::{Region, VirtioBlock},
     };
     use core::{
         arch::asm,
         cell::UnsafeCell,
         fmt::{self, Write},
         panic::PanicInfo,
+    };
+    use world_fs::{
+        WorldFs,
+        durable::{REQUIRED_SECTORS, execute_publication, plan_publication, recover},
     };
 
     #[used]
@@ -65,6 +71,7 @@ mod kernel {
     const COM1: u16 = 0x3f8;
     const QEMU_DEBUG_EXIT: u16 = 0xf4;
     const INPUT_BYTES: usize = 128;
+    const WORLDFS_START_SECTOR: u64 = 258_048;
 
     struct Serial;
 
@@ -191,6 +198,15 @@ mod kernel {
             .get_response()
             .and_then(|response| response.cmdline())
             .unwrap_or("interactive");
+        let executable = EXECUTABLE_ADDRESS_REQUEST
+            .get_response()
+            .unwrap_or_else(|| fail("executable address response missing"));
+        if mode.contains("persist-create")
+            || mode.contains("persist-update")
+            || mode.contains("persist-recover")
+        {
+            run_persistence_mode(mode, executable.physical_base, executable.virtual_base);
+        }
         let mut shell = Shell::new();
         if mode.split_ascii_whitespace().any(|word| word == "selftest") {
             run_self_test(&mut shell);
@@ -200,9 +216,6 @@ mod kernel {
             .get_response()
             .map(|response| response.offset)
             .unwrap_or_else(|| fail("higher-half direct map response missing"));
-        let executable = EXECUTABLE_ADDRESS_REQUEST
-            .get_response()
-            .unwrap_or_else(|| fail("executable address response missing"));
         interrupts::initialize(
             hhdm_offset,
             executable.physical_base,
@@ -210,9 +223,130 @@ mod kernel {
         );
         kprintln!("[input] IDT, I/O APIC, and PS/2 keyboard IRQ1 active");
         kprintln!("RWM-X86-X1 READY");
-        shell.banner(&mut KernelOutput);
-        shell.prompt(&mut KernelOutput);
-        interactive_shell(shell)
+        match VirtioBlock::initialize(executable.physical_base, executable.virtual_base) {
+            Ok(mut block) => {
+                kprintln!(
+                    "[block] interactive virtio-blk device: {} sectors",
+                    block.capacity_sectors()
+                );
+                match Region::new(&mut block, WORLDFS_START_SECTOR, REQUIRED_SECTORS) {
+                    Ok(mut region) => {
+                        let shell = match recover(&mut region) {
+                            Ok(Some(recovered)) => {
+                                kprintln!(
+                                    "[worldfs] recovered durable publication {}",
+                                    recovered.publication_generation
+                                );
+                                Shell::from_recovered(
+                                    recovered.filesystem,
+                                    recovered.capability,
+                                    recovered.publication_generation,
+                                )
+                            }
+                            Ok(None) => {
+                                kprintln!("[worldfs] no durable root; starting an unsynced world");
+                                shell
+                            }
+                            Err(_) => {
+                                kprintln!(
+                                    "[worldfs] storage read failed; continuing memory-resident"
+                                );
+                                shell
+                            }
+                        };
+                        shell.banner(&mut KernelOutput);
+                        shell.prompt(&mut KernelOutput);
+                        interactive_shell(shell, Some(&mut region))
+                    }
+                    Err(_) => {
+                        kprintln!("[worldfs] reserved storage region unavailable");
+                        shell.banner(&mut KernelOutput);
+                        shell.prompt(&mut KernelOutput);
+                        interactive_shell(shell, None)
+                    }
+                }
+            }
+            Err(_) => {
+                kprintln!("[block] no supported virtio device; WorldFS is memory-resident");
+                shell.banner(&mut KernelOutput);
+                shell.prompt(&mut KernelOutput);
+                interactive_shell(shell, None)
+            }
+        }
+    }
+
+    fn run_persistence_mode(mode: &str, executable_physical: u64, executable_virtual: u64) -> ! {
+        let mut block = VirtioBlock::initialize(executable_physical, executable_virtual)
+            .unwrap_or_else(|_| fail_x2("legacy virtio-blk device initialization failed"));
+        kprintln!(
+            "[block] legacy virtio-blk PCI device: {} sectors",
+            block.capacity_sectors()
+        );
+        let mut region = Region::new(&mut block, WORLDFS_START_SECTOR, REQUIRED_SECTORS)
+            .unwrap_or_else(|_| fail_x2("reserved WorldFS region is outside the disk"));
+
+        if mode.contains("persist-create") {
+            if recover(&mut region)
+                .unwrap_or_else(|_| fail_x2("blank-media recovery failed"))
+                .is_some()
+            {
+                fail_x2("create mode found an unexpected durable root");
+            }
+            let mut filesystem = WorldFs::new();
+            let initial = filesystem.root_capability();
+            let current = filesystem
+                .write(initial, b"/persistent", b"survives-reboot")
+                .unwrap_or_else(|_| fail_x2("initial durable file creation failed"));
+            let publication = plan_publication(&filesystem, current, 0)
+                .unwrap_or_else(|_| fail_x2("initial publication plan failed"));
+            execute_publication(&publication, &mut region)
+                .unwrap_or_else(|_| fail_x2("initial publication I/O failed"));
+            kprintln!(
+                "[worldfs] published generation {} with flush-before-head ordering",
+                publication.generation()
+            );
+            kprintln!("RWM-X86-X2 CREATE PASS");
+            shutdown(0x10);
+        }
+
+        let recovered = recover(&mut region)
+            .unwrap_or_else(|_| fail_x2("durable recovery I/O failed"))
+            .unwrap_or_else(|| fail_x2("durable WorldFS root missing"));
+        if mode.contains("persist-update") {
+            if recovered
+                .filesystem
+                .read(recovered.capability, b"/persistent")
+                != Ok(&b"survives-reboot"[..])
+                || recovered.publication_generation != 1
+            {
+                fail_x2("first reboot did not recover generation one");
+            }
+            kprintln!("[worldfs] reboot recovered generation 1 and /persistent: PASS");
+            let mut filesystem = recovered.filesystem;
+            let current = filesystem
+                .write(recovered.capability, b"/persistent", b"second-generation")
+                .unwrap_or_else(|_| fail_x2("second durable file write failed"));
+            let publication =
+                plan_publication(&filesystem, current, recovered.publication_generation)
+                    .unwrap_or_else(|_| fail_x2("second publication plan failed"));
+            execute_publication(&publication, &mut region)
+                .unwrap_or_else(|_| fail_x2("second publication I/O failed"));
+            kprintln!("[worldfs] replacement generation 2 flushed: PASS");
+            kprintln!("RWM-X86-X2 UPDATE PASS");
+            shutdown(0x10);
+        }
+
+        if recovered.publication_generation != 2
+            || recovered
+                .filesystem
+                .read(recovered.capability, b"/persistent")
+                != Ok(&b"second-generation"[..])
+        {
+            fail_x2("second reboot did not recover generation two");
+        }
+        kprintln!("[worldfs] second reboot recovered generation 2 exactly: PASS");
+        kprintln!("RWM-X86-X2 RECOVER PASS");
+        shutdown(0x10)
     }
 
     fn run_self_test(shell: &mut Shell) -> ! {
@@ -237,7 +371,7 @@ mod kernel {
         shutdown(0x10)
     }
 
-    fn interactive_shell(mut shell: Shell) -> ! {
+    fn interactive_shell(mut shell: Shell, mut storage: Option<&mut Region<'_>>) -> ! {
         let mut decoder = Decoder::new();
         let mut input = [0_u8; INPUT_BYTES];
         let mut length = 0_usize;
@@ -266,6 +400,40 @@ mod kernel {
                                 CONSOLE.with(FramebufferConsole::clear_content);
                                 shell.banner(&mut KernelOutput);
                             }
+                            Action::Sync => match storage.as_deref_mut() {
+                                Some(region) => {
+                                    match plan_publication(
+                                        shell.filesystem(),
+                                        shell.current(),
+                                        shell.publication_generation(),
+                                    ) {
+                                        Ok(publication) => {
+                                            match execute_publication(&publication, region) {
+                                                Ok(()) => {
+                                                    shell.mark_published(publication.generation());
+                                                    kprintln!(
+                                                        "durable WorldFS publication {} flushed",
+                                                        publication.generation()
+                                                    );
+                                                }
+                                                Err(_) => {
+                                                    kprintln!(
+                                                        "WorldFS sync failed during device I/O"
+                                                    );
+                                                }
+                                            }
+                                        }
+                                        Err(_) => {
+                                            kprintln!("WorldFS sync rejected before device I/O");
+                                        }
+                                    }
+                                }
+                                None => {
+                                    kprintln!(
+                                        "no supported block capability; WorldFS remains in memory"
+                                    );
+                                }
+                            },
                             Action::Shutdown => {
                                 kprintln!("System halted. On hardware, power off safely.");
                                 shutdown(0x10);
@@ -284,6 +452,12 @@ mod kernel {
     fn fail(message: &str) -> ! {
         serial_println!("[x86] FAIL: {message}");
         serial_println!("RWM-X86-X0 FAIL");
+        shutdown(0x11)
+    }
+
+    fn fail_x2(message: &str) -> ! {
+        kprintln!("[x86 storage] FAIL: {message}");
+        kprintln!("RWM-X86-X2 FAIL");
         shutdown(0x11)
     }
 

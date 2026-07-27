@@ -28,14 +28,15 @@ it does not pretend to be the hardware kernel.
 ## Active x86_64 operating-system track
 
 Development after release 0.1.0 adds a conventional, flashable PC boot surface
-without changing the world-machine semantics. The current X1 milestone
+without changing the world-machine semantics. The current X2 milestone
 produces one 128 MiB raw image that boots through both legacy BIOS and UEFI,
 enters a freestanding x86_64 Rust kernel, obtains a linear framebuffer, and
-opens an interrupt-driven keyboard shell over an immutable WorldFS preview.
+opens an interrupt-driven keyboard shell over durable copy-on-write WorldFS.
 
 ```text
 npm run gate:x0:x86       # build image; prove BIOS and UEFI boots in QEMU
 npm run gate:x1:x86       # prove IRQ keyboard, shell, and WorldFS semantics
+npm run gate:x2:x86       # prove virtio publication and three-boot recovery
 npm run demo:x86          # open the graphical BIOS demonstration
 npm run demo:x86 -- uefi  # open the graphical UEFI demonstration
 ```
@@ -117,7 +118,7 @@ formal proofs.
 
 The 0.1 runtime remains intentionally fixed-capacity and narrow: one RISC-V
 QEMU machine, one hart, cooperative tasks, a scalar kernel world projection,
-56 durable generations, and a simulated adapter. X1 adds an x86 image,
-framebuffer, PS/2 keyboard, capability shell, and memory-resident WorldFS
-preview, but not yet persistent x86 storage, network, SMP, broad PC support, a
-real payment service, or an exactly-once claim.
+56 durable generations, and a simulated adapter. X2 adds an x86 image,
+framebuffer, PS/2 keyboard, capability shell, legacy virtio-blk driver, and
+reboot-durable WorldFS on QEMU. It does not yet include network, SMP, broad PC
+storage support, a real payment service, or an exactly-once claim.

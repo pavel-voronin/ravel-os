@@ -14,7 +14,7 @@ From the repository root:
 
 ```text
 npm ci
-npm run gate:x1:x86
+npm run gate:x2:x86
 ```
 
 The command builds `dist/x86_64/rwm-x86_64.img`, boots through legacy BIOS and
@@ -26,8 +26,10 @@ requires the executions to:
 3. validate the keyboard decoder, copy-on-write snapshot isolation, and
    read-only capability denial;
 4. accept QEMU-injected PS/2 keys through the real I/O APIC IRQ1 handler;
-5. execute `cap` and `shutdown` in the shell;
-6. exit QEMU through the test-only debug device.
+5. execute `cap`, `sync`, `status`, and `shutdown` in the shell;
+6. use three QEMU processes to publish generation 1, recover and replace it
+   with generation 2, then recover generation 2 through the other firmware;
+7. exit QEMU through the test-only debug device.
 
 If EDK2 is installed somewhere unusual, set both `RWM_UEFI_CODE` and
 `RWM_UEFI_VARS` to its code and variable-template files.
@@ -43,11 +45,15 @@ The first command opens the BIOS path and the second opens the UEFI path. The
 colored title screen is written pixel by pixel by the kernel after firmware
 and bootloader handoff. Close the QEMU window or press Ctrl-C to stop it.
 
-The current X1 screen is an interactive text workspace rather than a desktop.
+The current X2 screen is an interactive text workspace rather than a desktop.
 Type `help`, then try `ls`, `cat /readme`, `snapshot`,
-`write /notes hello`, and `revert 0`. The current WorldFS is copy-on-write and
-capability-scoped but memory-resident; durable reboot recovery and networking
-remain later milestones.
+`write /notes hello`, `sync`, and `status`. Close QEMU, launch it again, and
+`cat /notes` to see the recovered durable root. The copy-on-write root is
+capability-scoped; networking remains a later milestone.
+
+`demo:x86` reuses an existing generated image so this recovery is visible.
+Running `npm run x86:image` deliberately rebuilds that generated image from
+scratch and therefore resets its WorldFS region.
 
 ## Write the image to a USB drive
 
@@ -82,8 +88,9 @@ sudo dd if=dist/x86_64/rwm-x86_64.img of=/dev/sdX bs=4M status=progress conv=fsy
 ```
 
 For the current unsigned image, disable Secure Boot. Select the USB drive in
-the firmware boot menu. X1 should show the same shell as QEMU. The declared
+the firmware boot menu. X2 should show the same shell as QEMU. The declared
 physical input profile is a legacy PS/2-compatible keyboard path; many laptop
 firmwares emulate this for built-in keyboards, but it is not yet broad
-hardware evidence. A successful boot does not imply that the laptop's storage
-controller, USB keyboard, or network adapter is supported.
+hardware evidence. The X2 disk driver is virtio and therefore works in the
+declared QEMU launch, not on the laptop's USB/SATA/NVMe controller. A physical
+boot does not yet imply persistent WorldFS, USB keyboard, or network support.

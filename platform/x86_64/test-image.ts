@@ -87,7 +87,9 @@ function invokeQemu(extraArguments: string[]): {
       "128M",
       ...extraArguments,
       "-drive",
-      `format=raw,file=${image}`,
+      `if=none,id=rwm,file=${image},format=raw`,
+      "-device",
+      "virtio-blk-pci,drive=rwm,disable-modern=on",
       "-snapshot",
       "-serial",
       "stdio",
@@ -133,6 +135,91 @@ function runQemu(label: string, extraArguments: string[]): string {
   return transcript;
 }
 
+function installMode(targetImage: string, mode: string): void {
+  const configurationPath = join(
+    root,
+    "target",
+    `rwm-limine-${mode}.conf`,
+  );
+  const configuration = readFileSync(
+    join(root, "platform", "x86_64", "limine.conf"),
+    "utf8",
+  ).replace("cmdline: interactive", `cmdline: ${mode}`);
+  if (!configuration.includes(`cmdline: ${mode}`)) {
+    throw new Error(`failed to select x86 kernel mode ${mode}`);
+  }
+  writeFileSync(configurationPath, configuration);
+  for (const destination of [
+    "::/EFI/BOOT/limine.conf",
+    "::/boot/limine/limine.conf",
+  ]) {
+    const result = spawnSync(
+      "mcopy",
+      [
+        "-o",
+        "-i",
+        `${targetImage}@@${2048 * 512}`,
+        configurationPath,
+        destination,
+      ],
+      { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    );
+    if (result.error) throw result.error;
+    if (result.status !== 0) {
+      throw new Error(`failed to install ${mode} config: ${result.stderr}`);
+    }
+  }
+}
+
+function runPersistentBoot(
+  label: string,
+  targetImage: string,
+  extraArguments: string[] = [],
+): string {
+  const result = spawnSync(
+    "qemu-system-x86_64",
+    [
+      "-machine",
+      "q35",
+      "-m",
+      "128M",
+      ...extraArguments,
+      "-drive",
+      `if=none,id=rwm,file=${targetImage},format=raw,cache=writeback`,
+      "-device",
+      "virtio-blk-pci,drive=rwm,disable-modern=on",
+      "-serial",
+      "stdio",
+      "-display",
+      "none",
+      "-no-reboot",
+      "-device",
+      "isa-debug-exit,iobase=0xf4,iosize=0x04",
+    ],
+    {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 30_000,
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  if (result.error) throw result.error;
+  const transcript = `${result.stdout}${result.stderr}`.replace(
+    /\u001b\[[0-9;=?]*[A-Za-z]/g,
+    "",
+  );
+  if (
+    result.status !== 33 ||
+    transcript.includes("RWM-X86-X2 FAIL") ||
+    !transcript.includes("[block] legacy virtio-blk PCI device")
+  ) {
+    throw new Error(
+      `${label} persistent boot failed with ${result.status}\n${transcript}`,
+    );
+  }
+  return transcript;
+}
+
 function delay(milliseconds: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, milliseconds);
@@ -149,6 +236,18 @@ async function sendKeys(socketPath: string): Promise<void> {
     "c",
     "a",
     "p",
+    "ret",
+    "s",
+    "y",
+    "n",
+    "c",
+    "ret",
+    "s",
+    "t",
+    "a",
+    "t",
+    "u",
+    "s",
     "ret",
     "s",
     "h",
@@ -185,7 +284,9 @@ async function runKeyboardIrqTest(
       "128M",
       ...firmwareArguments,
       "-drive",
-      `format=raw,file=${releaseImage}`,
+      `if=none,id=rwm,file=${releaseImage},format=raw`,
+      "-device",
+      "virtio-blk-pci,drive=rwm,disable-modern=on",
       "-snapshot",
       "-serial",
       "stdio",
@@ -264,41 +365,14 @@ if (
   firstSectors[510] !== 0x55 ||
   firstSectors[511] !== 0xaa ||
   firstSectors[446] !== 0x80 ||
-  firstSectors.readUInt32LE(454) !== 2048
+  firstSectors.readUInt32LE(454) !== 2048 ||
+  firstSectors.readUInt32LE(458) !== 256_000
 ) {
   throw new Error("x86 image does not contain the declared active MBR partition");
 }
 
 copyFileSync(releaseImage, image);
-const selftestConfiguration = join(root, "target", "rwm-limine-selftest.conf");
-const configuration = readFileSync(
-  join(root, "platform", "x86_64", "limine.conf"),
-  "utf8",
-).replace("cmdline: interactive", "cmdline: selftest");
-if (!configuration.includes("cmdline: selftest")) {
-  throw new Error("failed to select the x86 kernel self-test boot mode");
-}
-writeFileSync(selftestConfiguration, configuration);
-for (const destination of [
-  "::/EFI/BOOT/limine.conf",
-  "::/boot/limine/limine.conf",
-]) {
-  const result = spawnSync(
-    "mcopy",
-    [
-      "-o",
-      "-i",
-      `${image}@@${2048 * 512}`,
-      selftestConfiguration,
-      destination,
-    ],
-    { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-  );
-  if (result.error) throw result.error;
-  if (result.status !== 0) {
-    throw new Error(`failed to install self-test config: ${result.stderr}`);
-  }
-}
+installMode(image, "selftest");
 
 console.log("RWM x86_64 boot-image gate");
 console.log("==========================");
@@ -339,6 +413,8 @@ const irqTranscript = await runKeyboardIrqTest("BIOS");
 for (const line of [
   "[input] IDT, I/O APIC, and PS/2 keyboard IRQ1 active",
   "root=2 read=true list=true write=true",
+  "durable WorldFS publication 1 flushed",
+  "durable publication 1",
   "System halted. On hardware, power off safely.",
 ]) {
   if (!irqTranscript.includes(line)) {
@@ -360,11 +436,63 @@ if (
     "[input] IDT, I/O APIC, and PS/2 keyboard IRQ1 active",
   ) ||
   !uefiIrqTranscript.includes("root=2 read=true list=true write=true") ||
+  !uefiIrqTranscript.includes("durable WorldFS publication 1 flushed") ||
+  !uefiIrqTranscript.includes("durable publication 1") ||
   !uefiIrqTranscript.includes("System halted. On hardware, power off safely.")
 ) {
   throw new Error("UEFI interactive IRQ transcript is incomplete");
 }
 console.log("[UEFI IRQ1] injected PS/2 keys reached the shell: PASS");
+
+const persistentImage = join(root, "target", "rwm-x86-persistence.img");
+copyFileSync(releaseImage, persistentImage);
+installMode(persistentImage, "persist-create");
+const createTranscript = runPersistentBoot(
+  "BIOS create",
+  persistentImage,
+);
+if (!createTranscript.includes("RWM-X86-X2 CREATE PASS")) {
+  throw new Error("first persistent boot did not publish generation one");
+}
+installMode(persistentImage, "persist-update");
+const updateTranscript = runPersistentBoot(
+  "BIOS update",
+  persistentImage,
+);
+if (
+  !updateTranscript.includes(
+    "[worldfs] reboot recovered generation 1 and /persistent: PASS",
+  ) ||
+  !updateTranscript.includes("RWM-X86-X2 UPDATE PASS")
+) {
+  throw new Error("second persistent boot did not recover and replace the root");
+}
+installMode(persistentImage, "persist-recover");
+const persistenceVariables = join(
+  root,
+  "target",
+  "rwm-edk2-persistence-vars.fd",
+);
+copyFileSync(firmware.variables, persistenceVariables);
+const recoverTranscript = runPersistentBoot(
+  "UEFI recover",
+  persistentImage,
+  [
+    "-drive",
+    `if=pflash,format=raw,unit=0,readonly=on,file=${firmware.code}`,
+    "-drive",
+    `if=pflash,format=raw,unit=1,file=${persistenceVariables}`,
+  ],
+);
+if (
+  !recoverTranscript.includes(
+    "[worldfs] second reboot recovered generation 2 exactly: PASS",
+  ) ||
+  !recoverTranscript.includes("RWM-X86-X2 RECOVER PASS")
+) {
+  throw new Error("third persistent boot did not recover generation two");
+}
+console.log("[virtio-blk] BIOS publish/update -> UEFI recover: PASS");
 
 const noFramebuffer = invokeQemu(["-vga", "none"]);
 // The kernel's explicit failure value 0x11 maps to process status 35.
@@ -384,3 +512,4 @@ console.log("[negative] missing framebuffer is rejected: PASS");
 console.log();
 console.log("RWM-X86-X0 GATE PASS");
 console.log("RWM-X86-X1 GATE PASS");
+console.log("RWM-X86-X2 GATE PASS");

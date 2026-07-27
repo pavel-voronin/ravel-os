@@ -8,14 +8,17 @@ if (mode !== "bios" && mode !== "uefi") {
   throw new Error("usage: npm run demo:x86 -- [bios|uefi]");
 }
 
-const build = spawnSync(
-  process.execPath,
-  ["--experimental-strip-types", "platform/x86_64/build-image.ts"],
-  { cwd: root, stdio: "inherit" },
-);
-if (build.error) throw build.error;
-if (build.status !== 0) {
-  throw new Error(`x86 image build failed with exit code ${build.status ?? 1}`);
+const image = join(root, "dist", "x86_64", "rwm-x86_64.img");
+if (!existsSync(image)) {
+  const build = spawnSync(
+    process.execPath,
+    ["--experimental-strip-types", "platform/x86_64/build-image.ts"],
+    { cwd: root, stdio: "inherit" },
+  );
+  if (build.error) throw build.error;
+  if (build.status !== 0) {
+    throw new Error(`x86 image build failed with exit code ${build.status ?? 1}`);
+  }
 }
 
 const argumentsForQemu = [
@@ -24,8 +27,9 @@ const argumentsForQemu = [
   "-m",
   "128M",
   "-drive",
-  `format=raw,file=${join(root, "dist", "x86_64", "rwm-x86_64.img")}`,
-  "-snapshot",
+  `if=none,id=rwm,file=${image},format=raw,cache=writeback`,
+  "-device",
+  "virtio-blk-pci,drive=rwm,disable-modern=on",
   "-serial",
   "stdio",
   "-no-reboot",
@@ -81,6 +85,7 @@ if (mode === "uefi") {
 console.log();
 console.log(`Launching the ${mode.toUpperCase()} graphical boot demo.`);
 console.log("The colored screen is drawn by the freestanding kernel.");
+console.log("WorldFS sync writes this generated image; npm run x86:image resets it.");
 console.log("Close the QEMU window or press Ctrl-C here to stop it.");
 console.log();
 

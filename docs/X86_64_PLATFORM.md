@@ -60,12 +60,16 @@ dist/x86_64/
 ```
 
 The image has an active MBR FAT32 partition starting at the conventional
-1 MiB boundary. It contains:
+1 MiB boundary and ending at sector 258047. It contains:
 
 - Limine's installed BIOS stages and `limine-bios.sys`;
 - `EFI/BOOT/BOOTX64.EFI` for UEFI removable-media boot;
 - the same `limine.conf` for both firmware paths;
 - the freestanding `world-kernel-x86` ELF.
+
+The final 4,096 sectors are outside FAT32. X2 reserves the first 40 of those
+sectors for alternating WorldFS heads and immutable payload slots. Firmware
+and mtools do not treat this raw tail as part of the boot filesystem.
 
 Limine is downloaded from a pinned release and its archive is rejected unless
 its SHA-256 matches the value in the builder. This controls the bootloader
@@ -101,6 +105,23 @@ its copy-on-write object namespace over the existing immutable records and
 double-head publication model. Paths are names inside a world snapshot, not
 global authority; open handles carry rights. Power-loss tests must preserve
 the exact before-or-after recovery property.
+
+Current result: `world-fs` canonically encodes a bounded logical root and
+publishes it through two payload slots plus two checksummed heads. The x86
+kernel drives those microsteps through a polled transitional virtio-blk PCI
+queue with negotiated flush support. The interactive `sync` command publishes
+the shell's current capability; a later boot recovers the highest fully valid
+generation.
+
+The gate checks all 20 modeled crash prefixes, corrupt-head fallback, blank
+media, and three distinct QEMU processes sharing one copied image: BIOS
+publishes generation 1, BIOS recovers it and publishes generation 2, and UEFI
+recovers generation 2 exactly. Interactive BIOS and UEFI tests also type
+`sync` and `status` through IRQ1.
+
+The driver profile is QEMU legacy virtio PCI. A physical USB or SATA/NVMe
+driver is not yet present, so physical-laptop WorldFS remains memory-resident
+until X4 supplies the declared machine's storage path.
 
 ### X3 — Network service
 

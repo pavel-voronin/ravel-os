@@ -29,7 +29,9 @@ const imageBytes = 128 * 1024 * 1024;
 const sectorBytes = 512;
 const partitionStartSector = 2048;
 const partitionOffset = partitionStartSector * sectorBytes;
-const partitionSectors = imageBytes / sectorBytes - partitionStartSector;
+const worldFsStartSector = 258_048;
+const partitionSectors = worldFsStartSector - partitionStartSector;
+const worldFsRegionSectors = imageBytes / sectorBytes - worldFsStartSector;
 const output = join(root, "dist", "x86_64");
 const image = join(output, "rwm-x86_64.img");
 const imageVolume = `${image}@@${partitionOffset}`;
@@ -115,6 +117,8 @@ function createPartitionedImage(): void {
     "-F",
     "-v",
     "RWM_X86",
+    "-T",
+    String(partitionSectors),
     "-H",
     String(partitionStartSector),
     "::",
@@ -168,13 +172,17 @@ const sourceDirty =
 const imageDigest = sha256(image);
 const manifest = {
   schemaVersion: 1,
-  milestone: "X1",
+  milestone: "X2",
   sourceCommit,
   sourceDirty,
   target: "x86_64-unknown-none",
   boot: ["BIOS/MBR", "UEFI removable media"],
   filesystem:
-    "FAT32 boot volume plus memory-resident immutable WorldFS preview",
+    "FAT32 boot volume plus reserved raw durable WorldFS region",
+  worldFsRegion: {
+    firstSector: worldFsStartSector,
+    sectors: worldFsRegionSectors,
+  },
   image: {
     path: "rwm-x86_64.img",
     bytes: statSync(image).size,

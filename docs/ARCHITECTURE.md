@@ -127,3 +127,24 @@ holds an explicit WorldFS capability. Its `write` operation creates a new
 immutable content-addressed root; retained capabilities continue to address old
 roots. This WorldFS instance is memory-resident, so it is an interactive
 copy-on-write demonstration rather than durable publication evidence.
+
+X2 gives that logical root a separate raw storage region after the FAT32
+partition:
+
+```text
+WorldFS logical write
+    │ returns new immutable root; no device I/O
+    ▼
+sync command
+    │ canonical payload + inactive head plan
+    ▼
+legacy virtio-blk PCI queue
+    │ payload sectors → FLUSH → head sector → FLUSH
+    ▼
+reserved image tail
+```
+
+Recovery reads both heads independently and accepts a candidate only after its
+head checksum, payload SHA-256, canonical WorldFS schema, and logical root hash
+all agree. It then chooses the highest valid publication generation. FAT32 is
+still only boot media and is never used as the durability mechanism.
