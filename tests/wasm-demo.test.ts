@@ -1,17 +1,23 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import test from "node:test";
 
 const wasmPath =
-  "target/wasm32-unknown-unknown/debug/world_wasm.wasm";
+  "target/wasm32-unknown-unknown/release/world_wasm.wasm";
 
 interface DemoExports extends WebAssembly.Exports {
+  memory: WebAssembly.Memory;
   rwm_demo_contract_version: () => number;
   rwm_demo_snapshot: (stage: number) => number;
   rwm_demo_claim_fingerprint: () => number;
   rwm_demo_fuel_probe: () => number;
+  rwm_sandbox_sample: (sample: number) => number;
+  rwm_sandbox_upload_buffer: () => number;
+  rwm_sandbox_upload_capacity: () => number;
+  rwm_sandbox_run_uploaded: (moduleLength: number, scenario: number) => number;
 }
 
 function decode(encoded: number) {
@@ -41,13 +47,48 @@ function decodeFuelProbe(encoded: number) {
   };
 }
 
+function decodeSandbox(encoded: number) {
+  const value = encoded >>> 0;
+  return {
+    outcome: value & 0x0f,
+    effectPresent: ((value >>> 4) & 0x01) === 1,
+    replayEqual: ((value >>> 5) & 0x01) === 1,
+    statePreserved: ((value >>> 6) & 0x01) === 1,
+    importDeniedBeforeTurn: ((value >>> 7) & 0x01) === 1,
+    newState: (value >>> 8) & 0xffff,
+    fuelExhausted: ((value >>> 24) & 0x01) === 1,
+  };
+}
+
 function buildBrowserModule() {
   execFileSync(
     "cargo",
-    ["build", "-p", "world-wasm", "--target", "wasm32-unknown-unknown"],
+    [
+      "build",
+      "-p",
+      "world-wasm",
+      "--target",
+      "wasm32-unknown-unknown",
+      "--release",
+    ],
     { stdio: "pipe" },
   );
   return readFileSync(wasmPath);
+}
+
+function generatedActor(name: string): Buffer {
+  const buildRoot = "target/wasm32-unknown-unknown/release/build";
+  const candidates = readdirSync(buildRoot)
+    .filter((entry) => entry.startsWith("world-sandbox-"))
+    .map((entry) => join(buildRoot, entry, "out", `${name}.wasm`));
+  for (const candidate of candidates) {
+    try {
+      return readFileSync(candidate);
+    } catch {
+      // Stale build-script directories do not necessarily contain this actor.
+    }
+  }
+  throw new Error(`generated sandbox actor ${name}.wasm was not found`);
 }
 
 async function instantiateDemo(): Promise<DemoExports> {
@@ -65,7 +106,7 @@ async function instantiateDemo(): Promise<DemoExports> {
 test("browser WASM executes the five-stage portable scenario", async () => {
   const exports = await instantiateDemo();
 
-  assert.equal(exports.rwm_demo_contract_version(), 2);
+  assert.equal(exports.rwm_demo_contract_version(), 3);
   assert.deepEqual(decode(exports.rwm_demo_snapshot(0)), {
     invalid: false,
     stage: 0,
@@ -157,4 +198,79 @@ test("browser WASM exposes the trusted fuel fault without an effect", async () =
     intentCount: 0,
     statePreserved: true,
   });
+});
+
+test("browser WASM runs the nested sandbox success and denial matrix", async () => {
+  const exports = await instantiateDemo();
+
+  assert.deepEqual(decodeSandbox(exports.rwm_sandbox_sample(0)), {
+    outcome: 1,
+    effectPresent: false,
+    replayEqual: true,
+    statePreserved: false,
+    importDeniedBeforeTurn: false,
+    newState: 42,
+    fuelExhausted: false,
+  });
+  assert.deepEqual(decodeSandbox(exports.rwm_sandbox_sample(1)), {
+    outcome: 1,
+    effectPresent: true,
+    replayEqual: true,
+    statePreserved: false,
+    importDeniedBeforeTurn: false,
+    newState: 42,
+    fuelExhausted: false,
+  });
+  assert.deepEqual(decodeSandbox(exports.rwm_sandbox_sample(2)), {
+    outcome: 2,
+    effectPresent: false,
+    replayEqual: true,
+    statePreserved: true,
+    importDeniedBeforeTurn: false,
+    newState: 7,
+    fuelExhausted: false,
+  });
+  assert.deepEqual(decodeSandbox(exports.rwm_sandbox_sample(3)), {
+    outcome: 3,
+    effectPresent: false,
+    replayEqual: true,
+    statePreserved: true,
+    importDeniedBeforeTurn: true,
+    newState: 7,
+    fuelExhausted: false,
+  });
+  assert.deepEqual(decodeSandbox(exports.rwm_sandbox_sample(4)), {
+    outcome: 4,
+    effectPresent: false,
+    replayEqual: true,
+    statePreserved: true,
+    importDeniedBeforeTurn: false,
+    newState: 7,
+    fuelExhausted: true,
+  });
+  assert.equal(exports.rwm_sandbox_sample(5), 0);
+});
+
+test("browser WASM accepts actual user module bytes through its upload buffer", async () => {
+  const exports = await instantiateDemo();
+  const actor = generatedActor("counter");
+
+  assert.ok(actor.length <= exports.rwm_sandbox_upload_capacity());
+  const pointer = exports.rwm_sandbox_upload_buffer();
+  new Uint8Array(exports.memory.buffer, pointer, actor.length).set(actor);
+
+  assert.deepEqual(
+    decodeSandbox(exports.rwm_sandbox_run_uploaded(actor.length, 0)),
+    {
+      outcome: 1,
+      effectPresent: false,
+      replayEqual: true,
+      statePreserved: false,
+      importDeniedBeforeTurn: false,
+      newState: 42,
+      fuelExhausted: false,
+    },
+  );
+  assert.equal(exports.rwm_sandbox_run_uploaded(0, 0), 0);
+  assert.equal(exports.rwm_sandbox_run_uploaded(actor.length, 2), 0);
 });

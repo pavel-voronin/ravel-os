@@ -10,3 +10,4 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 world-core = { path = "../world-core" }
+world-sandbox = { path = "../world-sandbox" }

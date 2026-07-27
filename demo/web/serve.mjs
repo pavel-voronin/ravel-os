@@ -11,13 +11,20 @@ const wasmPath = join(
   repositoryRoot,
   "target",
   "wasm32-unknown-unknown",
-  "debug",
+  "release",
   "world_wasm.wasm",
 );
 
 const build = spawnSync(
   "cargo",
-  ["build", "-p", "world-wasm", "--target", "wasm32-unknown-unknown"],
+  [
+    "build",
+    "-p",
+    "world-wasm",
+    "--target",
+    "wasm32-unknown-unknown",
+    "--release",
+  ],
   {
     cwd: repositoryRoot,
     encoding: "utf8",
@@ -77,7 +84,7 @@ server.listen(requestedPort, "127.0.0.1", () => {
     throw new Error("Demo server did not expose a TCP address");
   }
   console.log();
-  console.log("M1 browser demo is ready:");
+  console.log("M2 browser demo is ready:");
   console.log(`  http://127.0.0.1:${address.port}`);
   console.log();
   console.log("Press Ctrl+C to stop.");

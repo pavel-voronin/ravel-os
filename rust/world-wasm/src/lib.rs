@@ -5,9 +5,15 @@
 //! fuel probe. No clock, entropy, environment value, filesystem, network, or
 //! callback is imported by the resulting WebAssembly module.
 
+use core::{cell::UnsafeCell, slice};
 use world_core::{
     ActorStatus, Error, FaultReason, IntentStatus, System, TurnOutcome, run_fuel_probe,
     run_guided_scenario,
+};
+use world_sandbox::{
+    COUNTER_ACTOR_WASM, CommittedTurn, EFFECT_ACTOR_WASM, ENDLESS_ACTOR_WASM,
+    FORBIDDEN_IMPORT_ACTOR_WASM, M2_MAX_MODULE_BYTES, Sandbox, SandboxFault, SandboxOutcome,
+    TurnInput,
 };
 
 const BRANCH_A_ID: &str = "branch-a";
@@ -22,6 +28,23 @@ const LOSER_FRONTIER_CONFLICT: u32 = 2;
 const OUTCOME_NOT_RECORDED: u32 = 0;
 const OUTCOME_SUCCEEDED: u32 = 1;
 const INVALID_SNAPSHOT: u32 = 1 << 31;
+
+const SANDBOX_COMMITTED: u32 = 1;
+const SANDBOX_CAPABILITY_DENIED: u32 = 2;
+const SANDBOX_IMPORT_DENIED: u32 = 3;
+const SANDBOX_OUT_OF_FUEL: u32 = 4;
+const SANDBOX_INVALID_MODULE: u32 = 5;
+const SANDBOX_ABI_REJECTED: u32 = 6;
+const INVALID_SANDBOX_SNAPSHOT: u32 = 0;
+
+struct UploadBuffer(UnsafeCell<[u8; M2_MAX_MODULE_BYTES]>);
+
+// The browser artifact disables WebAssembly threads and atomics. JavaScript can
+// only re-enter this instance after a synchronous exported call returns, so the
+// one upload buffer cannot be concurrently read and written in its deployment.
+unsafe impl Sync for UploadBuffer {}
+
+static SANDBOX_UPLOAD: UploadBuffer = UploadBuffer(UnsafeCell::new([0; M2_MAX_MODULE_BYTES]));
 
 /// Machine-readable state returned to JavaScript.
 ///
@@ -62,6 +85,30 @@ pub struct FuelSnapshot {
     pub faulted: bool,
     pub intent_count: u32,
     pub state_preserved: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SandboxSnapshot {
+    pub outcome: u32,
+    pub effect_present: bool,
+    pub replay_equal: bool,
+    pub state_preserved: bool,
+    pub import_denied_before_turn: bool,
+    pub new_state: u32,
+    pub fuel_exhausted: bool,
+}
+
+impl SandboxSnapshot {
+    #[must_use]
+    pub const fn encode(self) -> u32 {
+        self.outcome
+            | ((self.effect_present as u32) << 4)
+            | ((self.replay_equal as u32) << 5)
+            | ((self.state_preserved as u32) << 6)
+            | ((self.import_denied_before_turn as u32) << 7)
+            | (self.new_state << 8)
+            | ((self.fuel_exhausted as u32) << 24)
+    }
 }
 
 impl FuelSnapshot {
@@ -165,6 +212,66 @@ pub fn fuel_snapshot() -> Result<FuelSnapshot, DemoError> {
     })
 }
 
+pub fn sandbox_snapshot_for_module(wasm: &[u8], effect_capability: bool) -> SandboxSnapshot {
+    let sandbox = Sandbox::new();
+    let input = TurnInput::demo(effect_capability);
+    let first = sandbox.execute(wasm, &input);
+    let second = sandbox.execute(wasm, &input);
+    let replay_equal = first == second;
+
+    match first.outcome {
+        SandboxOutcome::Committed(CommittedTurn {
+            new_state,
+            effect_value,
+        }) => SandboxSnapshot {
+            outcome: SANDBOX_COMMITTED,
+            effect_present: effect_value.is_some(),
+            replay_equal,
+            state_preserved: false,
+            import_denied_before_turn: false,
+            new_state: u32::try_from(new_state).unwrap_or(0).min(0xffff),
+            fuel_exhausted: false,
+        },
+        SandboxOutcome::Faulted(fault) => SandboxSnapshot {
+            outcome: sandbox_fault_code(&fault),
+            effect_present: false,
+            replay_equal,
+            state_preserved: true,
+            import_denied_before_turn: matches!(fault, SandboxFault::ImportDenied { .. }),
+            new_state: 7,
+            fuel_exhausted: matches!(fault, SandboxFault::OutOfFuel { .. }),
+        },
+    }
+}
+
+fn sandbox_fault_code(fault: &SandboxFault) -> u32 {
+    match fault {
+        SandboxFault::CapabilityDenied => SANDBOX_CAPABILITY_DENIED,
+        SandboxFault::ImportDenied { .. } => SANDBOX_IMPORT_DENIED,
+        SandboxFault::OutOfFuel { .. } => SANDBOX_OUT_OF_FUEL,
+        SandboxFault::ModuleTooLarge { .. } | SandboxFault::InvalidModule => SANDBOX_INVALID_MODULE,
+        SandboxFault::InstantiationFailed
+        | SandboxFault::MissingMemory
+        | SandboxFault::InvalidMemoryLimits
+        | SandboxFault::MissingAbiExport
+        | SandboxFault::AbiMismatch { .. }
+        | SandboxFault::MissingTurnExport
+        | SandboxFault::InvalidResult
+        | SandboxFault::DeterministicTrap => SANDBOX_ABI_REJECTED,
+    }
+}
+
+fn sandbox_sample(sample: u32) -> Option<(&'static [u8], bool)> {
+    match sample {
+        0 => Some((COUNTER_ACTOR_WASM, false)),
+        1 => Some((EFFECT_ACTOR_WASM, true)),
+        2 => Some((EFFECT_ACTOR_WASM, false)),
+        3 => Some((FORBIDDEN_IMPORT_ACTOR_WASM, false)),
+        4 => Some((ENDLESS_ACTOR_WASM, false)),
+        _ => None,
+    }
+}
+
 fn to_u32(value: impl TryInto<u32>) -> Result<u32, DemoError> {
     value.try_into().map_err(|_| DemoError::SnapshotOutOfRange)
 }
@@ -199,7 +306,7 @@ fn claim_fingerprint() -> Result<u32, DemoError> {
 /// Version of the tiny numeric browser ABI.
 #[unsafe(no_mangle)]
 pub extern "C" fn rwm_demo_contract_version() -> u32 {
-    2
+    3
 }
 
 /// Return a compact deterministic snapshot, or bit 31 for an invalid stage.
@@ -220,6 +327,51 @@ pub extern "C" fn rwm_demo_claim_fingerprint() -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn rwm_demo_fuel_probe() -> u32 {
     fuel_snapshot().map(FuelSnapshot::encode).unwrap_or(0)
+}
+
+/// Run one bundled actor in the same nested interpreter used for uploads.
+#[unsafe(no_mangle)]
+pub extern "C" fn rwm_sandbox_sample(sample: u32) -> u32 {
+    let Some((wasm, effect_capability)) = sandbox_sample(sample) else {
+        return INVALID_SANDBOX_SNAPSHOT;
+    };
+    sandbox_snapshot_for_module(wasm, effect_capability).encode()
+}
+
+/// Address of the fixed browser upload buffer inside this WebAssembly instance.
+#[unsafe(no_mangle)]
+pub extern "C" fn rwm_sandbox_upload_buffer() -> u32 {
+    SANDBOX_UPLOAD.0.get().cast::<u8>() as usize as u32
+}
+
+/// Maximum accepted user actor module size.
+#[unsafe(no_mangle)]
+pub extern "C" fn rwm_sandbox_upload_capacity() -> u32 {
+    M2_MAX_MODULE_BYTES as u32
+}
+
+/// Execute bytes previously copied into the upload buffer.
+///
+/// `scenario` is 0 without an effect capability and 1 with it. Other values
+/// are rejected. The browser calls this synchronously after copying exactly
+/// `module_len` bytes into the exported buffer.
+#[unsafe(no_mangle)]
+pub extern "C" fn rwm_sandbox_run_uploaded(module_len: u32, scenario: u32) -> u32 {
+    let Ok(module_len) = usize::try_from(module_len) else {
+        return INVALID_SANDBOX_SNAPSHOT;
+    };
+    if module_len == 0 || module_len > M2_MAX_MODULE_BYTES || scenario > 1 {
+        return INVALID_SANDBOX_SNAPSHOT;
+    }
+    let effect_capability = scenario == 1;
+    let wasm = {
+        let pointer = SANDBOX_UPLOAD.0.get().cast::<u8>();
+        // SAFETY: the bounds are checked above. In the browser deployment
+        // WebAssembly threads are disabled and exported calls are synchronous,
+        // so JavaScript cannot mutate the upload region during this read.
+        unsafe { slice::from_raw_parts(pointer, module_len) }
+    };
+    sandbox_snapshot_for_module(wasm, effect_capability).encode()
 }
 
 #[cfg(test)]
@@ -324,5 +476,80 @@ mod tests {
                 state_preserved: true,
             })
         );
+    }
+
+    #[test]
+    fn sandbox_samples_cover_success_and_each_visible_denial() {
+        assert_eq!(
+            sandbox_snapshot_for_module(COUNTER_ACTOR_WASM, false),
+            SandboxSnapshot {
+                outcome: SANDBOX_COMMITTED,
+                effect_present: false,
+                replay_equal: true,
+                state_preserved: false,
+                import_denied_before_turn: false,
+                new_state: 42,
+                fuel_exhausted: false,
+            }
+        );
+        assert_eq!(
+            sandbox_snapshot_for_module(EFFECT_ACTOR_WASM, true),
+            SandboxSnapshot {
+                outcome: SANDBOX_COMMITTED,
+                effect_present: true,
+                replay_equal: true,
+                state_preserved: false,
+                import_denied_before_turn: false,
+                new_state: 42,
+                fuel_exhausted: false,
+            }
+        );
+        assert_eq!(
+            sandbox_snapshot_for_module(EFFECT_ACTOR_WASM, false),
+            SandboxSnapshot {
+                outcome: SANDBOX_CAPABILITY_DENIED,
+                effect_present: false,
+                replay_equal: true,
+                state_preserved: true,
+                import_denied_before_turn: false,
+                new_state: 7,
+                fuel_exhausted: false,
+            }
+        );
+        assert_eq!(
+            sandbox_snapshot_for_module(FORBIDDEN_IMPORT_ACTOR_WASM, false),
+            SandboxSnapshot {
+                outcome: SANDBOX_IMPORT_DENIED,
+                effect_present: false,
+                replay_equal: true,
+                state_preserved: true,
+                import_denied_before_turn: true,
+                new_state: 7,
+                fuel_exhausted: false,
+            }
+        );
+        assert_eq!(
+            sandbox_snapshot_for_module(ENDLESS_ACTOR_WASM, false),
+            SandboxSnapshot {
+                outcome: SANDBOX_OUT_OF_FUEL,
+                effect_present: false,
+                replay_equal: true,
+                state_preserved: true,
+                import_denied_before_turn: false,
+                new_state: 7,
+                fuel_exhausted: true,
+            }
+        );
+    }
+
+    #[test]
+    fn sandbox_numeric_exports_reject_unknown_inputs() {
+        assert_eq!(rwm_sandbox_sample(5), INVALID_SANDBOX_SNAPSHOT);
+        assert_eq!(rwm_sandbox_run_uploaded(0, 0), INVALID_SANDBOX_SNAPSHOT);
+        assert_eq!(
+            rwm_sandbox_run_uploaded((M2_MAX_MODULE_BYTES + 1) as u32, 0),
+            INVALID_SANDBOX_SNAPSHOT
+        );
+        assert_eq!(rwm_sandbox_run_uploaded(1, 2), INVALID_SANDBOX_SNAPSHOT);
     }
 }

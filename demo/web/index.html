@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="Интерактивное WASM-демо Reversible World Machine: два возможных мира конкурируют за одно изменение реальности."
+      content="Интерактивное WASM-демо Reversible World Machine: обратимые миры и пользовательские акторы без фонового доступа."
     />
-    <title>Два мира, одна реальность · Reversible World Machine</title>
+    <title>Миры и акторы без скрытых прав · Reversible World Machine</title>
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
@@ -19,7 +19,7 @@
         </a>
         <div class="milestone">
           <span class="milestone-dot" aria-hidden="true"></span>
-          M1 · первый переносимый срез
+          M2 · песочница акторов
         </div>
       </header>
 
@@ -33,7 +33,10 @@
               необратимое действие — например, отправка платежа — должно
               произойти только один раз.
             </p>
-            <a class="text-link" href="#demo">Провести эксперимент ↓</a>
+            <div class="hero-links">
+              <a class="text-link" href="#demo">Провести эксперимент ↓</a>
+              <a class="text-link" href="#sandbox">Запустить свой WASM ↓</a>
+            </div>
           </div>
 
           <aside class="engine-card" aria-labelledby="engine-title">
@@ -42,10 +45,10 @@
               Загружаю Rust-ядро…
             </div>
             <p class="engine-kicker">Исполняющий слой</p>
-            <h2 id="engine-title">world-core → WebAssembly</h2>
+            <h2 id="engine-title">world-core + sandbox → WebAssembly</h2>
             <p>
-              Переходы считает переносимое Rust-ядро. Страница только показывает
-              полученный результат.
+              Переходы и вложенный интерпретатор исполняются в Rust/WASM.
+              Страница только передаёт байты и показывает результат.
             </p>
             <dl class="engine-facts">
               <div>
@@ -73,7 +76,7 @@
               <p class="eyebrow">Управляемый сценарий</p>
               <h2 id="experiment-title">Кто получит право изменить внешний мир?</h2>
             </div>
-            <p class="step-counter" id="step-counter">Шаг 1 из 4</p>
+            <p class="step-counter" id="step-counter">Шаг 1 из 5</p>
           </div>
 
           <nav class="step-nav" aria-label="Шаги эксперимента">
@@ -244,6 +247,154 @@
           </div>
         </section>
 
+        <section class="sandbox-lab" id="sandbox" aria-labelledby="sandbox-title">
+          <div class="sandbox-header">
+            <div>
+              <p class="eyebrow">M2 · вложенная песочница</p>
+              <h2 id="sandbox-title">Дайте актору код.<br />Не давайте ему весь компьютер.</h2>
+            </div>
+            <p class="sandbox-lede">
+              Модуль получает только состояние, сообщение и явно выданные
+              права. Часов, сети, файлов, окружения и случайности в его мире
+              просто нет.
+            </p>
+          </div>
+
+          <div class="sandbox-layout">
+            <div class="sandbox-controls">
+              <p class="control-label">Готовые проверки</p>
+              <div class="actor-presets" role="group" aria-label="Примеры акторов">
+                <button type="button" class="actor-preset is-current" data-sandbox-sample="0">
+                  <span class="preset-index">01</span>
+                  <span>
+                    <strong>Счётчик</strong>
+                    <small>7 + 35 → 42</small>
+                  </span>
+                </button>
+                <button type="button" class="actor-preset" data-sandbox-sample="1">
+                  <span class="preset-index">02</span>
+                  <span>
+                    <strong>Разрешённый эффект</strong>
+                    <small>право выдано явно</small>
+                  </span>
+                </button>
+                <button type="button" class="actor-preset" data-sandbox-sample="2">
+                  <span class="preset-index">03</span>
+                  <span>
+                    <strong>Нет capability</strong>
+                    <small>запрос будет отклонён</small>
+                  </span>
+                </button>
+                <button type="button" class="actor-preset" data-sandbox-sample="3">
+                  <span class="preset-index">04</span>
+                  <span>
+                    <strong>Просит часы</strong>
+                    <small>import недоступен</small>
+                  </span>
+                </button>
+                <button type="button" class="actor-preset" data-sandbox-sample="4">
+                  <span class="preset-index">05</span>
+                  <span>
+                    <strong>Бесконечный цикл</strong>
+                    <small>остановит fuel</small>
+                  </span>
+                </button>
+              </div>
+
+              <div class="upload-panel">
+                <div>
+                  <p class="control-label">Или ваш модуль</p>
+                  <p>
+                    До 64 КиБ, ABI <code>rwm-actor-v1</code>, одна страница
+                    памяти. Файл выполняется внутри этого браузерного WASM.
+                  </p>
+                </div>
+                <label class="file-picker">
+                  <input id="actor-file" type="file" accept=".wasm,application/wasm" />
+                  <span>Выбрать .wasm</span>
+                </label>
+                <label class="capability-toggle">
+                  <input id="effect-capability" type="checkbox" />
+                  <span>
+                    <strong>Выдать право запросить внешний эффект</strong>
+                    <small>Без галочки запрос результата будет отклонён.</small>
+                  </span>
+                </label>
+                <button id="run-uploaded-actor" class="button button-primary" type="button" disabled>
+                  Запустить загруженный actor
+                </button>
+                <p class="upload-status" id="upload-status" role="status">
+                  Файл пока не выбран.
+                </p>
+              </div>
+            </div>
+
+            <div class="sandbox-machine" aria-live="polite">
+              <div class="machine-flow" aria-hidden="true">
+                <div class="flow-node">
+                  <span>01</span>
+                  <strong>TurnContext</strong>
+                  <small>state 7 · input 35</small>
+                </div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-node flow-node-sandbox">
+                  <span>02</span>
+                  <strong>Закрытая среда</strong>
+                  <small>64 КиБ · 50 000 fuel</small>
+                </div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-node">
+                  <span>03</span>
+                  <strong>Проверка результата</strong>
+                  <small>commit или явный fault</small>
+                </div>
+              </div>
+
+              <article class="sandbox-result is-success" id="sandbox-result">
+                <div class="result-heading">
+                  <span class="result-mark" id="sandbox-result-mark">✓</span>
+                  <div>
+                    <p id="sandbox-result-label">Committed</p>
+                    <h3 id="sandbox-result-title">Состояние стало 42</h3>
+                  </div>
+                </div>
+                <p id="sandbox-result-body">
+                  Actor получил только сериализованный контекст и вернул
+                  допустимый результат. Никакого внешнего действия он не просил.
+                </p>
+                <dl class="sandbox-proof">
+                  <div>
+                    <dt>Повтор</dt>
+                    <dd id="sandbox-replay">совпадает</dd>
+                  </div>
+                  <div>
+                    <dt>Состояние</dt>
+                    <dd id="sandbox-state">7 → 42</dd>
+                  </div>
+                  <div>
+                    <dt>Внешний эффект</dt>
+                    <dd id="sandbox-effect">нет</dd>
+                  </div>
+                </dl>
+              </article>
+
+              <div class="authority-map">
+                <p>Что actor действительно получает</p>
+                <div>
+                  <span class="is-granted">Состояние</span>
+                  <span class="is-granted">Сообщение</span>
+                  <span class="is-conditional">Capability</span>
+                  <span class="is-denied">Часы ×</span>
+                  <span class="is-denied">Сеть ×</span>
+                  <span class="is-denied">Файлы ×</span>
+                  <span class="is-denied">Entropy ×</span>
+                  <span class="is-denied">Env ×</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <section class="interpretation" aria-labelledby="interpretation-title">
           <p class="eyebrow">Смысл эксперимента</p>
           <h2 id="interpretation-title">
@@ -279,15 +430,15 @@
 
         <section class="honesty-note" aria-labelledby="honesty-title">
           <div>
-            <p class="eyebrow">Честная граница этого среза</p>
-            <h2 id="honesty-title">Это уже настоящее WASM-ядро, но ещё не вся ОС.</h2>
+            <p class="eyebrow">Честная граница M2</p>
+            <h2 id="honesty-title">Пользовательский код уже изолирован. Железо — ещё впереди.</h2>
           </div>
           <p>
             Сейчас показаны переносимость Rust-ядра, детерминированный акторный
-            ход с топливом, развилка миров, монопольная заявка и причинная
-            история результата. Реальный платёж не отправляется; песочница для
-            пользовательских WASM-акторов и загрузка на RISC-V появятся в
-            следующих срезах.
+            ход, развилка миров и настоящий вложенный интерпретатор для
+            загружаемых WASM-акторов. Реальный платёж не отправляется. Следующая
+            защита будет уже аппаратной: загрузка RISC-V-ядра, user mode и
+            изоляция памяти в QEMU.
           </p>
         </section>
       </main>

@@ -1,4 +1,4 @@
-const EXPECTED_CONTRACT_VERSION = 2;
+const EXPECTED_CONTRACT_VERSION = 3;
 const STATUS = {
   ABSENT: 0,
   PENDING: 1,
@@ -8,6 +8,14 @@ const STATUS = {
 const LOSER_RESULT = {
   NOT_ATTEMPTED: 0,
   FRONTIER_CONFLICT: 2,
+};
+const SANDBOX_OUTCOME = {
+  COMMITTED: 1,
+  CAPABILITY_DENIED: 2,
+  IMPORT_DENIED: 3,
+  OUT_OF_FUEL: 4,
+  INVALID_MODULE: 5,
+  ABI_REJECTED: 6,
 };
 
 const copy = [
@@ -69,10 +77,24 @@ const elements = {
   resetButton: document.querySelector("#reset-button"),
   nextButton: document.querySelector("#next-button"),
   eventItems: [...document.querySelectorAll("#event-log li")],
+  sandboxButtons: [...document.querySelectorAll("[data-sandbox-sample]")],
+  sandboxResult: document.querySelector("#sandbox-result"),
+  sandboxResultMark: document.querySelector("#sandbox-result-mark"),
+  sandboxResultLabel: document.querySelector("#sandbox-result-label"),
+  sandboxResultTitle: document.querySelector("#sandbox-result-title"),
+  sandboxResultBody: document.querySelector("#sandbox-result-body"),
+  sandboxReplay: document.querySelector("#sandbox-replay"),
+  sandboxState: document.querySelector("#sandbox-state"),
+  sandboxEffect: document.querySelector("#sandbox-effect"),
+  actorFile: document.querySelector("#actor-file"),
+  effectCapability: document.querySelector("#effect-capability"),
+  runUploadedActor: document.querySelector("#run-uploaded-actor"),
+  uploadStatus: document.querySelector("#upload-status"),
 };
 
 let engine;
 let currentStage = 0;
+let uploadedActor;
 
 function decodeSnapshot(encoded) {
   const value = encoded >>> 0;
@@ -101,6 +123,120 @@ function decodeFuelProbe(encoded) {
     intentCount: (value >>> 17) & 0x0f,
     statePreserved: ((value >>> 21) & 0x01) === 1,
   };
+}
+
+function decodeSandbox(encoded) {
+  const value = encoded >>> 0;
+  if (value === 0) {
+    throw new Error("Sandbox отклонил параметры запуска");
+  }
+  return {
+    outcome: value & 0x0f,
+    effectPresent: ((value >>> 4) & 0x01) === 1,
+    replayEqual: ((value >>> 5) & 0x01) === 1,
+    statePreserved: ((value >>> 6) & 0x01) === 1,
+    importDeniedBeforeTurn: ((value >>> 7) & 0x01) === 1,
+    newState: (value >>> 8) & 0xffff,
+    fuelExhausted: ((value >>> 24) & 0x01) === 1,
+  };
+}
+
+function sandboxCopy(snapshot) {
+  if (snapshot.outcome === SANDBOX_OUTCOME.COMMITTED) {
+    return {
+      kind: "success",
+      mark: "✓",
+      label: "Committed",
+      title: `Состояние стало ${snapshot.newState}`,
+      body: snapshot.effectPresent
+        ? "Actor вернул допустимый результат и запрос эффекта, подкреплённый явно выданным capability. Сам эффект здесь ещё не выполняется."
+        : "Actor получил только сериализованный контекст и вернул допустимый результат. Никакого внешнего действия он не просил.",
+    };
+  }
+  if (snapshot.outcome === SANDBOX_OUTCOME.CAPABILITY_DENIED) {
+    return {
+      kind: "denied",
+      mark: "×",
+      label: "CapabilityDenied",
+      title: "Просьба не стала действием",
+      body:
+        "Модуль попросил внешний эффект, но в его контексте не было соответствующего capability. Результат отклонён целиком, состояние осталось прежним.",
+    };
+  }
+  if (snapshot.outcome === SANDBOX_OUTCOME.IMPORT_DENIED) {
+    return {
+      kind: "denied",
+      mark: "×",
+      label: "ImportDenied",
+      title: "Часы отсутствуют в мире актора",
+      body:
+        "Модуль объявил импорт системных часов. Sandbox обнаружил его до actor-хода и не предоставил поддельную или скрытую замену.",
+    };
+  }
+  if (snapshot.outcome === SANDBOX_OUTCOME.OUT_OF_FUEL) {
+    return {
+      kind: "denied",
+      mark: "×",
+      label: "OutOfFuel",
+      title: "Бесконечный цикл остановлен",
+      body:
+        "Actor израсходовал фиксированные 50 000 единиц вычисления. Ход завершён явной ошибкой без частичного состояния и внешнего эффекта.",
+    };
+  }
+  if (snapshot.outcome === SANDBOX_OUTCOME.INVALID_MODULE) {
+    return {
+      kind: "denied",
+      mark: "×",
+      label: "InvalidModule",
+      title: "Файл не является допустимым actor-модулем",
+      body:
+        "Байты не прошли проверку WebAssembly или превысили лимит 64 КиБ. Код не запускался.",
+    };
+  }
+  return {
+    kind: "denied",
+    mark: "×",
+    label: "AbiRejected",
+    title: "Контракт actor-v1 не соблюдён",
+    body:
+      "Модуль не экспортирует ожидаемые память и функции либо вернул некорректный результат. Никакое состояние не принято.",
+  };
+}
+
+function renderSandbox(snapshot, selectedSample = null) {
+  const copy = sandboxCopy(snapshot);
+  elements.sandboxResult.classList.toggle("is-success", copy.kind === "success");
+  elements.sandboxResult.classList.toggle("is-denied", copy.kind === "denied");
+  elements.sandboxResultMark.textContent = copy.mark;
+  elements.sandboxResultLabel.textContent = copy.label;
+  elements.sandboxResultTitle.textContent = copy.title;
+  elements.sandboxResultBody.textContent = copy.body;
+  elements.sandboxReplay.textContent = snapshot.replayEqual
+    ? "совпадает"
+    : "НЕ совпадает";
+  elements.sandboxState.textContent =
+    snapshot.outcome === SANDBOX_OUTCOME.COMMITTED
+      ? `7 → ${snapshot.newState}`
+      : snapshot.statePreserved
+        ? "7 → 7"
+        : "не подтверждено";
+  elements.sandboxEffect.textContent = snapshot.effectPresent
+    ? "запрошен с правом"
+    : "нет";
+  elements.sandboxButtons.forEach((button) => {
+    button.classList.toggle(
+      "is-current",
+      selectedSample !== null &&
+        Number(button.dataset.sandboxSample) === selectedSample,
+    );
+  });
+}
+
+function runSandboxSample(sample) {
+  if (!engine) {
+    return;
+  }
+  renderSandbox(decodeSandbox(engine.rwm_sandbox_sample(sample)), sample);
 }
 
 function branchView(element, status, role, stage) {
@@ -240,6 +376,9 @@ async function loadEngine() {
   elements.stepButtons.forEach((button) => {
     button.disabled = true;
   });
+  elements.sandboxButtons.forEach((button) => {
+    button.disabled = true;
+  });
 
   try {
     const response = await fetch("./world_wasm.wasm");
@@ -253,7 +392,12 @@ async function loadEngine() {
       typeof exports.rwm_demo_contract_version !== "function" ||
       typeof exports.rwm_demo_snapshot !== "function" ||
       typeof exports.rwm_demo_claim_fingerprint !== "function" ||
-      typeof exports.rwm_demo_fuel_probe !== "function"
+      typeof exports.rwm_demo_fuel_probe !== "function" ||
+      typeof exports.rwm_sandbox_sample !== "function" ||
+      typeof exports.rwm_sandbox_upload_buffer !== "function" ||
+      typeof exports.rwm_sandbox_upload_capacity !== "function" ||
+      typeof exports.rwm_sandbox_run_uploaded !== "function" ||
+      !(exports.memory instanceof WebAssembly.Memory)
     ) {
       throw new Error("WASM не содержит ожидаемый контракт демо");
     }
@@ -296,7 +440,11 @@ async function loadEngine() {
     elements.stepButtons.forEach((button) => {
       button.disabled = false;
     });
+    elements.sandboxButtons.forEach((button) => {
+      button.disabled = false;
+    });
     render(0);
+    runSandboxSample(0);
   } catch (error) {
     elements.status.classList.add("is-error");
     elements.status.innerHTML =
@@ -322,6 +470,55 @@ elements.stepButtons.forEach((button) => {
   button.addEventListener("click", () => {
     render(Number(button.dataset.stage));
   });
+});
+
+elements.sandboxButtons.forEach((button) => {
+  button.addEventListener("click", () => {
+    runSandboxSample(Number(button.dataset.sandboxSample));
+  });
+});
+
+elements.actorFile.addEventListener("change", async () => {
+  const [file] = elements.actorFile.files;
+  uploadedActor = undefined;
+  elements.runUploadedActor.disabled = true;
+  if (!file) {
+    elements.uploadStatus.textContent = "Файл пока не выбран.";
+    return;
+  }
+  const capacity = engine?.rwm_sandbox_upload_capacity() ?? 0;
+  if (file.size === 0 || file.size > capacity) {
+    elements.uploadStatus.textContent =
+      `Файл ${file.name} имеет размер ${file.size} байт; допустимо от 1 до ${capacity}.`;
+    return;
+  }
+  uploadedActor = new Uint8Array(await file.arrayBuffer());
+  elements.uploadStatus.textContent =
+    `${file.name} · ${uploadedActor.byteLength} байт · готов к запуску`;
+  elements.runUploadedActor.disabled = false;
+});
+
+elements.runUploadedActor.addEventListener("click", () => {
+  if (!engine || !uploadedActor) {
+    return;
+  }
+  const pointer = engine.rwm_sandbox_upload_buffer();
+  const capacity = engine.rwm_sandbox_upload_capacity();
+  if (uploadedActor.byteLength > capacity) {
+    throw new Error("Размер actor-модуля изменился после проверки");
+  }
+  new Uint8Array(
+    engine.memory.buffer,
+    pointer,
+    uploadedActor.byteLength,
+  ).set(uploadedActor);
+  const scenario = elements.effectCapability.checked ? 1 : 0;
+  const snapshot = decodeSandbox(
+    engine.rwm_sandbox_run_uploaded(uploadedActor.byteLength, scenario),
+  );
+  renderSandbox(snapshot);
+  elements.uploadStatus.textContent =
+    `Выполнено два детерминированных прогона: ${snapshot.replayEqual ? "результаты совпали" : "обнаружено расхождение"}.`;
 });
 
 await loadEngine();
