@@ -53,6 +53,12 @@ The final command ran on the clean source commit above and wrote
 | `npm run determinism:m1` | PASS: 3 byte-identical host transcripts |
 | `npm run gate:m1:wasm` | PASS: 4 artifact checks and 4 Rust ABI checks |
 | `npm run demo:rust` | PASS: complete guided transcript and fuel denial |
+| `npm run gate:v0a` | PASS after M1 evidence commit: all inherited V0A checks |
+
+The post-M1 V0A regression self-gate tested commit
+`558f7ab8ed6163ae724e048db62b408eccd22dcf`. That commit differs from the M1
+source candidate only by M1 evidence and status documentation. This additional
+builder check does not relabel the deferred independent V0A audit result.
 
 ## Independent oracle coverage
 
