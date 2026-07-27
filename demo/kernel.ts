@@ -7,8 +7,8 @@ export const KERNEL_ARTIFACT =
   "target/riscv64gc-unknown-none-elf/release/world-kernel";
 
 export const EXPECTED_BOOT_TRANSCRIPT = [
-  "Reversible World Machine — M4 capability microkernel",
-  "=====================================================",
+  "Reversible World Machine — M5 world runtime on capability IPC",
+  "===============================================================",
   "[boot] QEMU virt hart 0 entered machine mode",
   "[trap] machine trap vector installed",
   "[memory] deterministic 4 KiB physical frame allocator ready",
@@ -27,8 +27,16 @@ export const EXPECTED_BOOT_TRANSCRIPT = [
   "[capability] copied raw handle denied in another task: PASS",
   "[scheduler] order receiver(block) -> sender -> receiver -> intruder: PASS",
   "[revocation] budget 3 changed nothing; budget 4 removed 4 descendants",
+  "[mailbox] U-mode world runtime blocked awaiting one observation",
+  "[mailbox] capability IPC delivered explicit observation 35",
+  "[turn] atomic Rust actor turn committed state 7 + 35 = 42",
+  "[supervisor] faulted turn left state byte-for-byte at 42",
+  "[fork] branches A and B retained equivalent execution state 42",
+  "[frontier] branch A claimed position 1; stale branch B was denied",
+  "[intent] reversible intent 350 recorded; no external adapter called",
+  "[explain] state 42 <- observation 35 <- parent state 7",
   "[shutdown] controlled QEMU finisher",
-  "RWM-M4 PASS",
+  "RWM-M5 PASS",
   "",
 ].join("\n");
 
@@ -134,7 +142,7 @@ export function assertKernelRun(run: KernelRun): void {
 }
 
 function main(): void {
-  console.log("Building the M4 RISC-V kernel...");
+  console.log("Building the M5 RISC-V kernel...");
   buildKernel("inherit");
   console.log("Booting one virtual machine. Its UART output follows:");
   const run = bootKernel();
@@ -142,7 +150,7 @@ function main(): void {
   process.stderr.write(run.stderr);
   assertKernelRun(run);
   console.log(
-    "\nDemo check: PASS — QEMU enforced memory isolation and capability-controlled IPC.",
+    "\nDemo check: PASS — the Rust world runtime completed above capability IPC.",
   );
 }
 

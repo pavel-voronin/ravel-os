@@ -50,14 +50,29 @@ test("a transcript missing the copied-handle denial is rejected", () => {
   );
 });
 
+test("a transcript missing the state-preserving supervisor fault is rejected", () => {
+  assert.throws(
+    () =>
+      assertKernelRun(
+        result({
+          stdout: EXPECTED_BOOT_TRANSCRIPT.replace(
+            "[supervisor] faulted turn left state byte-for-byte at 42\n",
+            "",
+          ),
+        }),
+      ),
+    /complete current contract/,
+  );
+});
+
 test("a visible FAIL cannot be hidden behind a later PASS", () => {
   assert.throws(
     () =>
       assertKernelRun(
         result({
           stdout: EXPECTED_BOOT_TRANSCRIPT.replace(
-            "RWM-M4 PASS\n",
-            "RWM-M4 FAIL\nRWM-M4 PASS\n",
+            "RWM-M5 PASS\n",
+            "RWM-M5 FAIL\nRWM-M5 PASS\n",
           ),
         }),
       ),
