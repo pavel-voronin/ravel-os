@@ -5,6 +5,7 @@ import {
   canonicalize,
   executionStateHash,
   historyHash,
+  semanticId,
   worldHeadHash,
 } from "../model/canonical-hash.ts";
 import { assertSystemInvariants } from "../model/invariants.ts";
@@ -300,4 +301,96 @@ test("create_actor rejects duplicate send-target identifiers", () => {
     },
   );
   assert.equal(canonicalize(state), stateHash);
+});
+
+test("exhausted semantic counters reject without evaluation or mutation", () => {
+  const frontierState = claimedBranchA();
+  const oldClaimId = Object.keys(frontierState.claims)[0];
+  const oldClaim = oldClaimId
+    ? frontierState.claims[oldClaimId]
+    : undefined;
+  const worldA = frontierState.worlds.A;
+  const worldB = frontierState.worlds.B;
+  const domain = frontierState.externalDomains.D;
+  const intentId = worldA ? Object.keys(worldA.intents)[0] : undefined;
+  const intentA = intentId ? worldA?.intents[intentId] : undefined;
+  assert.ok(oldClaimId);
+  assert.ok(oldClaim);
+  assert.ok(worldA);
+  assert.ok(worldB);
+  assert.ok(domain);
+  assert.ok(intentId);
+  assert.ok(intentA);
+
+  const maximumClaimId = semanticId(
+    "claim",
+    domain.id,
+    Number.MAX_SAFE_INTEGER,
+  );
+  delete frontierState.claims[oldClaimId];
+  frontierState.claims[maximumClaimId] = {
+    ...oldClaim,
+    id: maximumClaimId,
+    position: Number.MAX_SAFE_INTEGER,
+  };
+  intentA.status = {
+    kind: "Reserved",
+    claimId: maximumClaimId,
+    position: Number.MAX_SAFE_INTEGER,
+  };
+  domain.currentFrontier = Number.MAX_SAFE_INTEGER;
+  worldA.externalCursor = Number.MAX_SAFE_INTEGER;
+  worldB.externalCursor = Number.MAX_SAFE_INTEGER;
+  assertSystemInvariants(frontierState);
+
+  const frontierBytes = canonicalize(frontierState);
+  assert.deepEqual(
+    apply(frontierState, {
+      kind: "claim_effect",
+      worldId: "B",
+      intentId,
+      expectedFrontier: Number.MAX_SAFE_INTEGER,
+    }),
+    {
+      kind: "Rejected",
+      reason: "FrontierExhausted",
+    },
+  );
+  assert.equal(canonicalize(frontierState), frontierBytes);
+
+  let logicalTimeState = basicWorld();
+  logicalTimeState = applied(logicalTimeState, {
+    kind: "append_observation",
+    observationId: "logical-time-exhaustion",
+    source: "semantic-properties",
+    payload: { kind: "increment", amount: 1 },
+  }).state;
+  logicalTimeState = applied(logicalTimeState, {
+    kind: "deliver_observation",
+    worldId: "W",
+    observationId: "logical-time-exhaustion",
+    actorId: "counter",
+  }).state;
+  const exhaustedWorld = logicalTimeState.worlds.W;
+  assert.ok(exhaustedWorld);
+  exhaustedWorld.logicalTime = Number.MAX_SAFE_INTEGER;
+  assertSystemInvariants(logicalTimeState);
+
+  const logicalTimeBytes = canonicalize(logicalTimeState);
+  assert.deepEqual(
+    apply(logicalTimeState, {
+      kind: "step_actor",
+      worldId: "W",
+      actorId: "counter",
+    }),
+    {
+      kind: "Rejected",
+      reason: "LogicalTimeExhausted",
+    },
+  );
+  assert.equal(canonicalize(logicalTimeState), logicalTimeBytes);
+  assert.equal(exhaustedWorld.actors.counter?.inbox.length, 1);
+  assert.deepEqual(exhaustedWorld.actors.counter?.state.content, {
+    counter: 0,
+  });
 });

@@ -365,6 +365,9 @@ export function apply(
       const actor = ownRecordValue(world.actors, command.actorId);
       if (!actor) return reject("UnknownActor");
       if (actor.status !== "Runnable") return reject("ActorNotRunnable");
+      if (world.logicalTime === Number.MAX_SAFE_INTEGER) {
+        return reject("LogicalTimeExhausted");
+      }
       const messageId =
         ownArrayLength(actor.inbox) === 0
           ? undefined
@@ -605,6 +608,9 @@ export function apply(
         domain.currentFrontier !== command.expectedFrontier
       ) {
         return reject("FrontierConflict");
+      }
+      if (command.expectedFrontier === Number.MAX_SAFE_INTEGER) {
+        return reject("FrontierExhausted");
       }
       const position = command.expectedFrontier + 1;
       const claimId = semanticId("claim", domain.id, position);
