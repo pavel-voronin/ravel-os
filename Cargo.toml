@@ -8,6 +8,7 @@ members = [
     "rust/world-kernel",
     "rust/world-kernel-x86",
     "rust/world-fs",
+    "rust/world-net",
     "rust/world-user-runtime",
     "rust/world-durable",
     "rust/world-wasm",
@@ -32,3 +33,4 @@ world-kernel-core = { path = "rust/world-kernel-core" }
 world-user-runtime = { path = "rust/world-user-runtime" }
 world-durable = { path = "rust/world-durable" }
 world-fs = { path = "rust/world-fs" }
+world-net = { path = "rust/world-net" }
