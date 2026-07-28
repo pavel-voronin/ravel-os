@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 430" role="img" aria-labelledby="title desc">
+  <title id="title">Ravel OS — reversible computation, explicit commitment</title>
+  <desc id="desc">Two equivalent world branches compute state 42. One branch crosses a durable commitment frontier toward reality while the stale branch is rejected.</desc>
+
+  <rect width="1200" height="430" rx="28" fill="#0b0f14"/>
+  <rect x="1" y="1" width="1198" height="428" rx="27" fill="none" stroke="#303842" stroke-width="2"/>
+
+  <g fill="#8793a1" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" letter-spacing="2">
+    <text x="64" y="55">EDUCATIONAL OPERATING SYSTEM · RELEASE 0.1.0</text>
+  </g>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif">
+    <text x="60" y="151" fill="#f4f1e8" font-size="88" font-weight="760" letter-spacing="-4">RAVEL</text>
+    <text x="349" y="150" fill="#ffb454" font-size="44" font-weight="700">OS</text>
+    <text x="64" y="207" fill="#c5ccd4" font-size="27" font-weight="450">Reversible computation.</text>
+    <text x="64" y="243" fill="#f4f1e8" font-size="27" font-weight="650">Explicit commitment.</text>
+  </g>
+
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+    <rect x="64" y="302" width="148" height="50" rx="8" fill="#141b23" stroke="#303842"/>
+    <rect x="224" y="302" width="171" height="50" rx="8" fill="#141b23" stroke="#303842"/>
+    <rect x="407" y="302" width="202" height="50" rx="8" fill="#141b23" stroke="#303842"/>
+    <text x="84" y="333" fill="#c5ccd4" font-size="18">TS MODEL</text>
+    <text x="244" y="333" fill="#c5ccd4" font-size="18">RUST + WASM</text>
+    <text x="427" y="333" fill="#c5ccd4" font-size="18">RV64 + X86_64</text>
+    <text x="64" y="389" fill="#687482" font-size="18">DETERMINISTIC · CAPABILITY-SECURE · CRASH-RECOVERABLE</text>
+  </g>
+
+  <line x1="1012" y1="54" x2="1012" y2="367" stroke="#ffb454" stroke-width="2"/>
+  <text x="992" y="352" fill="#ffb454" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" letter-spacing="1.5" transform="rotate(-90 992 352)">DURABLE COMMIT</text>
+
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M670 177 C730 177 750 177 788 177" stroke="#dbe1e7" stroke-width="5"/>
+    <path d="M788 177 C838 177 830 104 895 104 S958 138 1012 138" stroke="#f4f1e8" stroke-width="5"/>
+    <path d="M1012 138 C1051 138 1072 104 1138 104" stroke="#ffb454" stroke-width="5"/>
+    <path d="M788 177 C836 177 839 259 895 259 S935 230 958 230" stroke="#687482" stroke-width="5"/>
+    <path d="M958 230 L973 245 M973 230 L958 245" stroke="#ff6b6b" stroke-width="4"/>
+  </g>
+
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+    <circle cx="670" cy="177" r="12" fill="#0b0f14" stroke="#dbe1e7" stroke-width="4"/>
+    <circle cx="788" cy="177" r="9" fill="#f4f1e8"/>
+    <circle cx="895" cy="104" r="12" fill="#0b0f14" stroke="#f4f1e8" stroke-width="4"/>
+    <circle cx="895" cy="259" r="12" fill="#0b0f14" stroke="#687482" stroke-width="4"/>
+    <circle cx="1035" cy="132" r="9" fill="#ffb454"/>
+    <circle cx="1138" cy="104" r="12" fill="#0b0f14" stroke="#ffb454" stroke-width="4"/>
+
+    <text x="646" y="147" fill="#8793a1" font-size="18">STATE 7</text>
+    <text x="754" y="210" fill="#8793a1" font-size="18">FORK</text>
+    <text x="851" y="71" fill="#f4f1e8" font-size="18">WORLD A · 42</text>
+    <text x="851" y="295" fill="#8793a1" font-size="18">WORLD B · 42</text>
+    <text x="1030" y="169" fill="#ffb454" font-size="18">POSITION 1</text>
+    <text x="1075" y="71" fill="#ffb454" font-size="18">REALITY</text>
+    <text x="725" y="335" fill="#ff6b6b" font-size="18">FRONTIER CONFLICT</text>
+  </g>
+</svg>
